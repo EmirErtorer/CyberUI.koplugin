@@ -36,7 +36,8 @@ function InkAway.annotate()
 end
 
 -- CyberUI icons for the glyphs of Ink Away's quick menu.
-local TILE_ICONS = { pen = "pen", booknotes = "notes", clipboard = "image", notebook = "book", library = "library" }
+local TILE_ICONS = { pen = "pen", booknotes = "notes", split = "split", board = "board", search = "search",
+    clipboard = "image", notebook = "book", library = "library", cards = "cards" }
 
 -- Ink Away's quick menu (its pen tab in the top menu) drawn as a CyberUI sheet,
 -- over home or, in a book, in a popup of its own, with the same actions and
