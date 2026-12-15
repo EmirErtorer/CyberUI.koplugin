@@ -376,30 +376,58 @@ end
 -- (its words at a speed no one reads faster, see Pace). `left` says the page
 -- was turned: its time is final, so it adds to the reader's usual pace, and a
 -- page turned before it could be read is told apart from one still being read.
+-- A page that stayed less than the book's average page needs, but long enough
+-- for a short one, waits in cur.short for Gigs.recheck to look at its own words.
+local function countPage(shown)
+    shown.counted = true
+    cur.counted = (cur.counted or 0) + 1
+    see(shown.page, shown.total)
+end
+
 local function readIfStayed(shown, now, left)
     if not shown then return end
+    local Pace = require("cyberui/data/pace")
     local stayed = now - shown.t
-    local need = require("cyberui/data/pace").need(cur.pace, shown.total, shown.unsettled)
-    if left and require("cyberui/data/pace").note(cur.pace, stayed) and not shown.counted and stayed < need then
+    local real = left and Pace.note(cur.pace, stayed)
+    if shown.counted then return end
+    if stayed >= Pace.need(cur.pace, shown.total, shown.unsettled) then
+        countPage(shown)
+    elseif stayed >= Pace.WORDS_FLOOR and Pace.mode(cur.pace) == "words" then
+        cur.short = cur.short or {}
+        cur.short[#cur.short + 1] = { shown = shown, stayed = stayed, left = real }
+    elseif real then
         cur.quick = (cur.quick or 0) + 1
     end
-    if not shown.counted and stayed >= need then
-        shown.counted = true
-        cur.counted = (cur.counted or 0) + 1
-        see(shown.page, shown.total)
+end
+
+-- Look at the pages waiting to be judged by their own words. Called a moment
+-- after a page turn, never during one, and before paying.
+function Gigs.recheck()
+    local waiting = cur and cur.short
+    if not waiting then return end
+    cur.short = nil
+    local Pace = require("cyberui/data/pace")
+    for _i, w in ipairs(waiting) do
+        if not w.shown.counted then
+            local need = cur.doc and Pace.needOf(cur.doc, w.shown.page, w.shown.total)
+            if need and w.stayed >= need then countPage(w.shown)
+            elseif w.left then cur.quick = (cur.quick or 0) + 1 end
+        end
     end
 end
 
 -- A page of the followed book was shown (`unsettled`: while the book is being
 -- laid out anew, see Pace.need). The one before counts as read if it stayed
--- long enough, so turning through a book pays nothing.
-function Gigs.page(page, total, unsettled)
+-- long enough, so turning through a book pays nothing. `doc` is the open
+-- document; returns true when Gigs.recheck has pages of it to look at.
+function Gigs.page(page, total, unsettled, doc)
     if not cur or not total or total < 1 then return end
-    cur.total = total
+    cur.total, cur.doc = total, doc
     local now = Gigs.clock()
     if cur.shown and cur.shown.page == page and cur.shown.total == total then return end
     readIfStayed(cur.shown, now, true)
     cur.shown = { page = page, total = total, t = now, unsettled = unsettled or nil }
+    return cur.short ~= nil
 end
 
 -- Has the first `upto` percent been reached, and enough of it seen to count
@@ -417,6 +445,8 @@ function Gigs.settle()
     local d = data()
     local paid = Ledger.verified().paid
     readIfStayed(cur.shown, Gigs.clock(), false)
+    Gigs.recheck()
+    cur.doc = nil   -- (the book may be closing: the next page shown brings it again)
     local price = cur.quote.price
     local gig = cur.quote.days > 0
     local mk, fk = gig and "m" or "n", gig and "f" or "e"   -- the entry kinds: gig, or plain rate

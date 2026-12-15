@@ -562,7 +562,7 @@ do
         Gigs.follow(path)
         if doc then Gigs.measure(doc) end
         for p = 1, total do
-            Gigs.page(p, total)
+            Gigs.page(p, total, nil, doc)
             t0 = t0 + (type(secs) == "function" and secs(p) or secs)
         end
         return Gigs.settle()
@@ -588,6 +588,37 @@ do
         local b = book("epub", 600)
         local got = readThrough(b, creDoc(b, 300, doc_words), 300, c[1])
         Kit.ok((got == full(b)) == c[2] and (c[2] or got == 0), "EPUB, normal font: " .. c[3] .. " (paid " .. got .. " of " .. full(b) .. ")")
+    end
+    -- pages shorter than the book's average (dialogue, the end of a chapter) are judged by
+    -- their own words: every fifth page here has 40, the others 300
+    do
+        local b = book("epub", 600)
+        local looked = 0
+        local d = creDoc(b, 300, doc_words)
+        d.getTextFromXPointers = function(_, from)
+            looked = looked + 1
+            local p = tonumber(from:match("%d+"))
+            return string.rep("word ", p % 5 == 1 and 40 or 300)
+        end
+        Gigs.follow(b)
+        Gigs.measure(d)
+        looked = 0
+        Gigs.page(1, 300, nil, d); t0 = t0 + 3       -- 40 words
+        Kit.ok(Gigs.page(2, 300, nil, d) == true and looked == 0, "a page short of the average waits, and the page turn looks at nothing")
+        Gigs.recheck()
+        Kit.ok(Gigs.earnings(b).counted == 1 and looked == 1, "a short page read in 3 s counts by its own words")
+        t0 = t0 + 3                                  -- page 2: 300 words
+        Gigs.page(3, 300, nil, d)
+        Gigs.recheck()
+        Kit.ok(Gigs.earnings(b).counted == 1 and Gigs.earnings(b).quick == 1, "a full page turned in 3 s is still too quick")
+        looked = 0
+        t0 = t0 + 20
+        Kit.ok(not Gigs.page(4, 300, nil, d) and looked == 0, "a page that passes the average is never looked at")
+        t0 = t0 + 1
+        Kit.ok(not Gigs.page(5, 300, nil, d) and looked == 0, "a page flipped past is never looked at")
+        Gigs.page(6, 300, nil, d); t0 = t0 + 3       -- 40 words, the last page before the book closes
+        Gigs.settle()
+        Kit.ok(Gigs.earnings(b).counted == 3, "a short page on screen as the book closes counts too")
     end
     -- the same book in an enormous font: 2250 pages of 40 words, a page needs 1.6 seconds
     do

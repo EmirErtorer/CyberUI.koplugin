@@ -6,7 +6,9 @@
 -- when it stayed long enough to be read at READ_WPM words a minute, far faster
 -- than anyone reads; the words on a page follow from the words in the book and
 -- the page count, so a change of font size needs no new measuring. Page turns
--- themselves do no more than a subtraction and a comparison.
+-- themselves do no more than a subtraction and a comparison. Only a page that
+-- falls short of that average (the end of a chapter, a page of dialogue) is
+-- looked at itself, a moment after it was turned: see Pace.needOf.
 --
 -- A book with too little text to measure (comics, scans, picture books) is
 -- judged by the reader's own pace in it instead: a page counts when it stayed
@@ -106,6 +108,18 @@ function Pace.need(p, total, unsettled)
     end
     local usual = median(p.times)
     return math.max(Pace.PACE_FLOOR, usual and usual * Pace.PACE_SHARE or 0)
+end
+
+-- The seconds page `page` of the open document needs by its own words, or nil
+-- when it cannot say. When the book was laid out anew since the page was shown
+-- (its count is no longer `total`), the page number means another page now: the floor.
+function Pace.needOf(doc, page, total)
+    local ok, words = pcall(function()
+        if doc:getPageCount() ~= total then return 0 end
+        return pageWords(doc, page, total)
+    end)
+    if not ok or not words then return nil end
+    return math.max(Pace.WORDS_FLOOR, words * 60 / Pace.READ_WPM)
 end
 
 -- Note how long a page stayed (the usual time is made of these). Returns

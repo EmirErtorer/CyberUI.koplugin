@@ -8,6 +8,14 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
+Fairer gigs for short pages, Rakuyomi's covers, and fixes from your reports.
+
+### Changed
+
+- **Short pages count by their own words.** A page of dialogue or the end of a chapter used to need as long as an average page of the book to count toward eddies. Now it needs only the time its own words take, and full pages count as before. The check runs after the page has turned, so page turns stay as fast.
+
 ### Fixed
 
 - **KOReader crashed on a tap in the top left corner** while another window was over home: the touch reached the file browser hidden underneath.

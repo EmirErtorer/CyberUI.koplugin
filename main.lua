@@ -200,12 +200,20 @@ function CyberUI:onReaderReady()
     end
 end
 
+-- Pages turned sooner than an average page needs are looked at themselves.
+local function recheckPages() require("cyberui/data/gigs").recheck() end
+
 -- A page was shown: it counts toward the gig's payouts.
 function CyberUI:onPageUpdate(page)
     local doc = self.ui.document
     -- (after a change of font KOReader keeps the old page count until the book is laid out again)
     local unsettled = self.ui.rolling ~= nil and self.ui.rolling.rendering_state ~= nil
-    if type(page) == "number" and doc then require("cyberui/data/gigs").page(page, doc:getPageCount(), unsettled) end
+    if type(page) == "number" and doc and require("cyberui/data/gigs").page(page, doc:getPageCount(), unsettled, doc) then
+        -- (once the new page is on the screen, so no page turn waits for it)
+        local UIManager = require("ui/uimanager")
+        UIManager:unschedule(recheckPages)
+        UIManager:scheduleIn(0.5, recheckPages)
+    end
 end
 
 -- A charger was plugged in or out: the status bar asks again.
