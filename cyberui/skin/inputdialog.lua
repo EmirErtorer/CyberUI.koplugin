@@ -50,6 +50,11 @@ local function field(dialog, get, lines, field_state, active)
             local popup = dialog._cyber_popup
             if popup then UIManager:setDirty(popup, "ui", Host.box(out)) end
         end,
+        -- a long press opens KOReader's clipboard window, or ends a selection started there
+        on_long = function()
+            local inp = get()
+            if inp.holdTextBox then inp:holdTextBox() elseif inp.onHoldTextBox then inp:onHoldTextBox() end
+        end,
     })
     -- every change KOReader makes to the text shows in the field
     get()._cyber_changed = function()

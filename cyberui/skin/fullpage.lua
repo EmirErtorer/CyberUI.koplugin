@@ -17,7 +17,7 @@ function Fullpage.room(footer_rows)
 end
 
 -- The page from { title, path, on_back, actions = { buttons }, rows = { elements },
--- empty (what to say with no rows), page, pages, show(page), footer = { elements
+-- row_gap, empty (what to say with no rows), page, pages, show(page), footer = { elements
 -- under the paging row } }.
 function Fullpage.build(o)
     local Dialog = require("cyberui/ui/dialog")
@@ -37,7 +37,7 @@ function Fullpage.build(o)
     if #o.rows == 0 then
         kids[#kids + 1] = Label:new({ text = o.empty or _("No items"), kind = "body", color = "muted", align = "center", grow = true })
     else
-        kids[#kids + 1] = Layout.Column:new({ grow = true, children = o.rows })
+        kids[#kids + 1] = Layout.Column:new({ grow = true, gap = o.row_gap, children = o.rows })
     end
     if (o.pages or 1) > 1 then kids[#kids + 1] = Dialog.pager(o.page, o.pages, o.show) end
     for _i, el in ipairs(o.footer or {}) do kids[#kids + 1] = el end

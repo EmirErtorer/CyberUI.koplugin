@@ -10,7 +10,7 @@ local Theme = require("cyberui/theme")
 
 local ListRow = {}
 
--- Build a row from { path, icon, glyph, title, meta, value, trailing, dim, on_tap, on_hold,
+-- Build a row from { path, image (a cover's image file), icon, glyph, title, meta, value, trailing, dim, on_tap, on_hold,
 -- thumb, thumb_w, thumb_h }: a small cover for a book path (thumb_w x thumb_h when
 -- given), or an icon, or a glyph (a symbol drawn as text, as some plugins give their
 -- entries); `trailing` is an element at the end of the row (a switch, an arrow).
@@ -22,12 +22,12 @@ function ListRow.build(o)
         kids[#kids + 1] = Label:new({ text = o.glyph, kind = "title", color = o.dim and "muted" or nil, align = "center", width = Theme.px(36) })
     elseif o.icon then
         kids[#kids + 1] = Icon:new({ name = o.icon, size = 26, width = Theme.px(30) })
-    elseif o.thumb ~= false and o.path then
+    elseif o.thumb ~= false and (o.path or o.image) then
         local cw, ch = o.thumb_w or Theme.px(30), o.thumb_h or Theme.px(44)
         local fit = math.min(h - th.space.s, ch)
         -- a cover of a given size that is taller than the row shrinks, keeping its shape
         if o.thumb_h then cw = math.floor(cw * fit / ch) end
-        kids[#kids + 1] = Cover:new({ path = o.path, width = cw, height = fit })
+        kids[#kids + 1] = Cover:new({ path = o.path, image = o.image, title = o.image and o.title or nil, width = cw, height = fit })
     end
     local lines = { Label:new({ text = o.title, kind = o.title_kind or "heading", color = o.dim and "muted" or nil }) }
     if o.meta then lines[#lines + 1] = Label:new({ text = o.meta, kind = "mono_small", color = "muted" }) end

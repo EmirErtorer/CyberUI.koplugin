@@ -244,8 +244,12 @@ end
 -- Hands the events CyberUI leaves to the file browser open now, if any.
 local ToFileManager = {}
 
--- Pass the event on to the open file browser.
+-- Pass the event on to the open file browser. Touches are not passed: KOReader
+-- asks here too when a window above CyberUI leaves a touch unused, and the hidden
+-- browser's buttons, never painted, would take it in the top left corner and end
+-- KOReader (CyberUI hands the browser its own gesture zones in onGesture).
 function ToFileManager:handleEvent(event)
+    if event.handler == "onGesture" then return false end
     local fm = require("apps/filemanager/filemanager").instance
     return fm ~= nil and fm:handleEvent(event)
 end

@@ -39,6 +39,25 @@ function Covers.stretch()
     return Settings.get("cover_stretch", false)
 end
 
+-- `img` (freed here) scaled to fit w x h, to exactly w x h when stretching.
+local function fit(img, w, h, stretch)
+    local nw, nh = w, h
+    if not stretch then
+        local cw, ch = img:getWidth(), img:getHeight()
+        local scale = math.min(w / cw, h / ch)
+        nw, nh = math.max(1, math.floor(cw * scale)), math.max(1, math.floor(ch * scale))
+    end
+    return RenderImage:scaleBlitBuffer(img, nw, nh, true)
+end
+
+-- Keep a scaled cover (or that there is none) under its key.
+local function keep(key, bb)
+    if count >= MAX then evict() end
+    cache[key] = { bb = bb or false, used = tick }
+    count = count + 1
+    return bb
+end
+
 -- The cover of `path` scaled to fit w x h (to exactly w x h when stretching),
 -- or nil when there is none.
 function Covers.get(path, w, h)
@@ -54,18 +73,22 @@ function Covers.get(path, w, h)
     local bi = m and m:getBookInfo(path, true)
     local bb
     if bi and bi.cover_bb then
-        local cw, ch = bi.cover_bb:getWidth(), bi.cover_bb:getHeight()
-        local nw, nh = w, h
-        if not stretch then
-            local scale = math.min(w / cw, h / ch)
-            nw, nh = math.max(1, math.floor(cw * scale)), math.max(1, math.floor(ch * scale))
-        end
-        bb = RenderImage:scaleBlitBuffer(bi.cover_bb, nw, nh, true)
+        bb = fit(bi.cover_bb, w, h, stretch)
     end
-    if count >= MAX then evict() end
-    cache[key] = { bb = bb or false, used = tick }
-    count = count + 1
-    return bb
+    return keep(key, bb)
+end
+
+-- The picture in image file `file` (a cover a plugin keeps itself) scaled like a
+-- book's, or nil. A file that is not there yet is asked for again next time.
+function Covers.file(file, w, h)
+    local stretch = Covers.stretch()
+    local key = file .. "|" .. w .. "|" .. h .. (stretch and "|stretch" or "")
+    tick = tick + 1
+    local e = cache[key]
+    if e then e.used = tick; return e.bb end
+    if require("libs/libkoreader-lfs").attributes(file, "mode") ~= "file" then return nil end
+    local ok, img = pcall(RenderImage.renderImageFile, RenderImage, file, false)
+    return keep(key, ok and img and fit(img, w, h, stretch) or nil)
 end
 
 -- Forget the covers of one book, or all of them; `missing_only`: only where

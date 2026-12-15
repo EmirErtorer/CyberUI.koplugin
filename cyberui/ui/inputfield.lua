@@ -95,6 +95,7 @@ function InputField:layout(w, h)
     self.avail = math.max(1, self.w - self.text_x - padding() - Theme.px(9))
     self:refresh()
     if self.on_caret then self.on_tap = function() self:place() end end
+    if self.on_long then self.on_hold = function() self:place(); self.on_long() end end
 end
 
 -- The text of a line (a trailing newline is not drawn).

@@ -275,6 +275,9 @@ end
 function App.homeFromBook(ui)
     -- (newer KOReader only: 2026.07.1 does not have it)
     if UIManager.setSuspendRepaints then UIManager:setSuspendRepaints(false) end
+    -- a window just shown over the book (an image viewer) is painted before home covers
+    -- it: its waiting refresh asks for a place it only has once painted
+    if #(UIManager._refresh_func_stack or {}) > 0 then UIManager:forceRePaint() end
     local file = ui.document and ui.document.file
     local Park = require("cyberui/park")
     local parked = Park.park(ui)

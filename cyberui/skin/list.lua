@@ -8,6 +8,8 @@
 local Anatomy = require("cyberui/skin/anatomy")
 local Core = require("cyberui/skin/core")
 
+local Screen = require("device").screen
+
 local Skin = {}
 
 -- The Menu a widget is, or holds as its first part (the table of contents is a menu in a container).
@@ -76,10 +78,54 @@ function Skin.trailing(item)
     return nil
 end
 
+-- How a plugin's list shows the covers it keeps itself (Rakuyomi's library and search):
+-- "cover" (a cover in each row), "grid" with its number of columns, or nil for plain rows.
+-- Read from the rows the plugin has just built, so switching its view follows.
+local function coverView(menu)
+    local first = menu.item_group and menu.item_group[1]
+    if type(first) ~= "table" then return nil end
+    if type(first.manga_cover) == "string" then return "cover" end
+    for _i, w in ipairs(menu.item_group) do
+        if type(w) == "table" and type(w.manga_cover) == "string" then return "cover" end
+        for _j, cell in ipairs(w) do
+            if type(cell) == "table" and type(cell.manga_cover) == "string" then
+                return "grid", math.max(1, tonumber(menu.grid_columns) or #w)
+            end
+        end
+    end
+    return nil
+end
+
+-- The path of an item's own cover image (a file:// address), or nil.
+local function coverFile(item)
+    local file = type(item.manga_cover) == "string" and item.manga_cover:match("^file://(.+)")
+    return file and (file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)) or nil
+end
+
+-- One item as a cover with its title and what KOReader shows on the right under it.
+local function tile(menu, item, index, w, h)
+    local Cover = require("cyberui/ui/cover")
+    local Label = require("cyberui/ui/label")
+    local Layout = require("cyberui/ui/layout")
+    local Menu = require("ui/widget/menu")
+    local Text = require("cyberui/gfx/text")
+    item.idx = index
+    local title = Menu.getMenuText(item)
+    local right = item.mandatory_func and item.mandatory_func() or item.mandatory
+    return Layout.Column:new({ width = w, height = h,
+        on_tap = function() menu:onMenuSelect(item, { x = 0.5, y = 0.5 }) end,
+        on_hold = function() menu:onMenuHold(item) end,
+        children = {
+            Cover:new({ image = coverFile(item), title = title, width = w, height = h - Text.height("small") - Text.height("mono_small") }),
+            Label:new({ text = title, kind = "small" }),
+            Label:new({ text = right and tostring(right) or "", kind = "mono_small", color = "muted" }),
+        } })
+end
+
 -- One item as a list row. A tap on the title chooses the item; KOReader tells a tap on the
 -- opening mark from one on the title by where the tap fell (as it does for its own rows), so the
 -- mark sends the left edge and the title the middle.
-local function row(menu, item, index)
+local function row(menu, item, index, cover_h)
     local Button = require("cyberui/ui/button")
     local ListRow = require("cyberui/ui/listrow")
     local Menu = require("ui/widget/menu")
@@ -100,6 +146,7 @@ local function row(menu, item, index)
     -- on or off, an arrow for a submenu, a small line under the name) is kept, not dropped
     if type(item._zen_display_text) == "string" then title = item._zen_display_text end
     if type(item._zen_settings_breadcrumb) == "string" and item._zen_settings_breadcrumb ~= "" then meta = item._zen_settings_breadcrumb end
+    if cover_h and not meta and type(item.post_text) == "string" then meta = item.post_text end
     local trailing = Skin.trailing(item)
     if trailing then title = title:gsub("%s*\u{25B8}$", "") end   -- (the arrow at the end of the row says it)
     local built = ListRow.build({
@@ -108,6 +155,9 @@ local function row(menu, item, index)
         value_color = (item.mandatory_dim or item.dim or passed) and "muted" or "ink", dim = item.dim or passed,
         title_kind = (current == index or item.bold) and "title" or nil,
         path = (not icon and (type(item.file) == "string" and item.file or (chosen and item.is_file and item.path))) or nil,
+        image = cover_h and (coverFile(item) or "") or nil,   -- (none: a card with the title)
+        height = cover_h,
+        thumb_w = cover_h and math.floor(cover_h * 0.7) or nil, thumb_h = cover_h,
         on_tap = function() menu:onMenuSelect(item, { x = 0.5, y = 0.5 }) end,
         on_hold = function() menu:onMenuHold(item) end,
     })
@@ -163,12 +213,28 @@ end
 local function page(menu, state)
     local Button = require("cyberui/ui/button")
     local Fullpage = require("cyberui/skin/fullpage")
+    local Layout = require("cyberui/ui/layout")
+    local Text = require("cyberui/gfx/text")
     local Theme = require("cyberui/theme")
     local th = Theme.get()
     local items = visible(menu)
     local extra = footer(menu)
-    local row_h = Theme.px(54)
-    local per = math.max(3, math.floor(Fullpage.room(#extra) / row_h))
+    local room = Fullpage.room(#extra)
+    local view, cols = coverView(menu)
+    local row_h = Theme.px(view == "cover" and 110 or 54)
+    local per = math.max(view == "cover" and 1 or 3, math.floor(room / row_h))
+    local gap, cell_w, cell_h = th.space.m, nil, nil
+    if view == "grid" then
+        -- (a screen too low for one row of covers gets more, smaller ones in a row)
+        local wide = Screen:getWidth() - 2 * th.space.xl
+        repeat
+            cell_w = math.floor((wide - gap * (cols - 1)) / cols)
+            cell_h = math.floor(cell_w * 1.4) + Text.height("small") + Text.height("mono_small")
+            cols = cols + 1
+        until cell_h <= room or cell_w < Theme.px(60)
+        cols = cols - 1
+        per = cols * math.max(1, math.floor((room + gap) / (cell_h + gap)))
+    end
     local pages = math.max(1, math.ceil(#items / per))
     -- a folder chooser that went into another folder starts at its first page
     if state.path ~= menu.path then state.path, state.page = menu.path, nil end
@@ -176,7 +242,15 @@ local function page(menu, state)
     for k, pair in ipairs(items) do if pair[2] >= startIndex(menu) then first = k; break end end
     state.page = math.max(1, math.min(state.page or math.ceil(first / per), pages))
     local rows = {}
-    for k = (state.page - 1) * per + 1, math.min(state.page * per, #items) do rows[#rows + 1] = row(menu, items[k][1], items[k][2]) end
+    for k = (state.page - 1) * per + 1, math.min(state.page * per, #items), view == "grid" and cols or 1 do
+        if view == "grid" then
+            local cells = {}
+            for i = k, math.min(k + cols - 1, state.page * per, #items) do cells[#cells + 1] = tile(menu, items[i][1], items[i][2], cell_w, cell_h) end
+            rows[#rows + 1] = Layout.Row:new({ gap = gap, height = cell_h, children = cells })
+        else
+            rows[#rows + 1] = row(menu, items[k][1], items[k][2], view == "cover" and row_h or nil)
+        end
+    end
     local actions = {}
     if menu.title_bar_left_icon and menu.onLeftButtonTap then
         actions[1] = Button:new({ icon = menu.title_bar_left_icon == "home" and "home" or "menu", variant = "icon", width = th.size.touch,
@@ -185,7 +259,7 @@ local function page(menu, state)
     local back = (menu.onReturn and menu.paths and #menu.paths > 0) and function() menu:onReturn() end or function() menu:onClose() end
     return Fullpage.build({
         title = titleOf(menu), path = menu.subtitle and tostring(menu.subtitle) or (#extra > 0 and menu.path) or nil, on_back = back, actions = actions,
-        rows = rows, page = state.page, pages = pages, footer = extra, show = function(p)
+        rows = rows, row_gap = view == "grid" and gap or nil, page = state.page, pages = pages, footer = extra, show = function(p)
             state.page = p
             if state.redraw then state.redraw() end
         end,

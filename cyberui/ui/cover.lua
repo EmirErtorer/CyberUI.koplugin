@@ -160,9 +160,11 @@ function Cover:drawFace(bb, x, y)
     Paint.fill(bb, x, y, w, h, th.c.bg)
     local drawn = false
     local style = Cover.style()
-    if self.path and style ~= "card" then
-        local img = Covers.get(self.path, w - 2 * stroke, h - 2 * stroke)
-        if img and style == "ascii" then img = Ascii.get(self.path, img, Books.info(self.path).title) end
+    if (self.path or self.image) and style ~= "card" then
+        local img
+        if self.image then img = Covers.file(self.image, w - 2 * stroke, h - 2 * stroke)
+        else img = Covers.get(self.path, w - 2 * stroke, h - 2 * stroke) end
+        if img and style == "ascii" then img = Ascii.get(self.image or self.path, img, self.title or Books.info(self.path).title) end
         if img then
             local iw, ih = img:getWidth(), img:getHeight()
             local ix, iy = x + math.floor((w - iw) / 2), y + math.floor((h - ih) / 2)

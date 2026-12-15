@@ -8,6 +8,14 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+### Fixed
+
+- **KOReader crashed on a tap in the top left corner** while another window was over home: the touch reached the file browser hidden underneath.
+- **KOReader crashed when going home** just as a picture opened over the book.
+- **Rakuyomi's library and search show their covers**, as rows or as a grid, following the view chosen in Rakuyomi.
+- **Rakuyomi's download bar moves** with the chapters downloaded.
+- **A long press in a text field** opens KOReader's clipboard window again, to paste, copy or select.
+
 ## [1.5.0] - 2026-11-23
 
 Speed everywhere: starts, book opens and closes, library pages and sorting, with the jack-in card up the moment you tap. Also the eddies on every book's dossier, and the fixes that were waiting as 1.4.1.
