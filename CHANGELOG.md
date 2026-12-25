@@ -8,6 +8,10 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-25
+
+KOReader's text editor works again, search windows take taps with the keyboard open, and search results are clean.
+
 ### Fixed
 
 - **The keyboard did nothing in KOReader's text editor**, HIDE included: the editor lay over it and took every tap.
