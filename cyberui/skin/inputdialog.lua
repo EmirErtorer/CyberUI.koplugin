@@ -98,7 +98,7 @@ local function card(dialog, field_state)
         rows[#rows + 1] = Button:new({ label = toggle.text, icon = toggle.checked and "check" or nil, variant = "chip",
             on_tap = function() toggle:onTapCheckButton(); Core.redraw(dialog, card(dialog, field_state)) end })
     end
-    for _i, row in ipairs(Specs.rows(Anatomy.buttons(dialog))) do rows[#rows + 1] = row end
+    for _i, row in ipairs(Specs.rows(Anatomy.liveButtons(dialog))) do rows[#rows + 1] = row end
     local screen_w = Screen:getWidth()
     return Dialog.card({ tag = _("// INPUT"), title = dialog.title, text = dialog.description,
         lines = 3, rows = rows }, screen_w)
@@ -130,8 +130,31 @@ Core.register({
     end,
     present = function(dialog)
         local state = {}
-        local function redraw() Core.redraw(dialog, card(dialog, state)) end
+        local building = false
+        local function redraw()
+            if dialog._cyber_popup and not building then Core.redraw(dialog, card(dialog, state)) end
+        end
         dialog._cyber_relayout = redraw
+        -- KOReader changes buttons while the window is open, and makes the window anew when its
+        -- keyboard is shown or put away: the card follows
+        local own = { init = rawget(dialog, "init"), refreshButtons = rawget(dialog, "refreshButtons"),
+            covers_fullscreen = rawget(dialog, "covers_fullscreen") }
+        local init = dialog.init
+        local function follow()
+            -- the card does not fill the screen as KOReader's text editor does: what is around it must be painted
+            dialog.covers_fullscreen = false
+            if dialog.go_button then dialog.go_button.refresh = redraw end   -- (the button with the line number)
+        end
+        dialog.init = function(self, ...)
+            building = true   -- (half made: nothing to draw yet)
+            local r = init(self, ...)
+            building = false
+            follow()
+            redraw()
+            return r
+        end
+        dialog.refreshButtons = redraw
+        follow()
         return {
             element = card(dialog, state),
             place = function(el)
@@ -140,7 +163,11 @@ Core.register({
             end,
             on_outside = function() hideKeyboard(dialog) end,
             on_back = function() if dialog.onCloseDialog then dialog:onCloseDialog() else Core.dismiss(dialog) end return true end,
-            on_close = function() dialog._cyber_relayout, dialog._cyber_field = nil, nil end,
+            on_close = function()
+                dialog._cyber_relayout, dialog._cyber_field = nil, nil
+                dialog.init, dialog.refreshButtons = own.init, own.refreshButtons
+                dialog.covers_fullscreen = own.covers_fullscreen
+            end,
         }
     end,
 })

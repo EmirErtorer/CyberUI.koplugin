@@ -8,6 +8,13 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The keyboard did nothing in KOReader's text editor**, HIDE included: the editor lay over it and took every tap.
+- **Save and Reset stayed grey in the text editor** after an edit, and the line number button was blank.
+- **Windows with check boxes ignored taps while the keyboard was open**, such as the search in a book or the editor's Find.
+- **Search results showed boxes** at the start of each line and around the found word. The found word is bold now.
+
 ## [1.6.0] - 2026-12-15
 
 Fairer gigs for short pages, Rakuyomi's covers, and fixes from your reports.

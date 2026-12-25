@@ -24,6 +24,7 @@ local Popup = InputContainer:extend({
     place = nil,       -- function(element) -> x, y for an element that floats
     passive = false,   -- a notice that takes no touches or keys (they go on to what is under it)
     under = nil,       -- function() -> the popup right below, which gets the touches outside this one
+    through = nil,     -- function() -> true when touches outside go on to the windows under this one, KOReader's way
 })
 
 -- Touches anywhere on the screen come here (outside the element they close it).
@@ -77,6 +78,11 @@ local function below(self, call)
     if under then return call(under) end
 end
 
+-- Does a touch outside the element go on to KOReader's windows below?
+local function passes(self)
+    return self.through ~= nil and self.through() == true
+end
+
 -- A tap or hold inside runs the element's handler; outside, a tap goes to the
 -- popup below, else closes.
 local function touch(self, ges, handler)
@@ -86,6 +92,7 @@ local function touch(self, ges, handler)
         self:press(el, handler)
     elseif not self.element:contains(ges.pos.x, ges.pos.y) then
         if below(self, function(u) return handler == "on_tap" and u:onTap(nil, ges) or u:onHold(nil, ges) end) then return true end
+        if passes(self) then return false end
         if handler == "on_tap" and self.on_outside then self.on_outside() end
     end
     return true
@@ -102,11 +109,13 @@ end
 function Popup:stale() return false end
 function Popup:onPan(arg, ges)
     if not self.element:contains(ges.pos.x, ges.pos.y) and below(self, function(u) return u:onPan(arg, ges) end) then return true end
+    if not self.element:contains(ges.pos.x, ges.pos.y) and passes(self) then return false end
     Host.onPan(self, arg, ges)
     return true
 end
 function Popup:onPanRelease(arg, ges)
     if not self.element:contains(ges.pos.x, ges.pos.y) and below(self, function(u) return u:onPanRelease(arg, ges) end) then return true end
+    if not self.element:contains(ges.pos.x, ges.pos.y) and passes(self) then return false end
     Host.onPanRelease(self, arg, ges)
     return true
 end
@@ -114,6 +123,7 @@ end
 -- A swipe goes to on_swipe(direction) when there is one (outside, to the popup below).
 function Popup:onSwipe(arg, ges)
     if not self.element:contains(ges.pos.x, ges.pos.y) and below(self, function(u) return u:onSwipe(arg, ges) end) then return true end
+    if not self.element:contains(ges.pos.x, ges.pos.y) and passes(self) then return false end
     if self.on_swipe then self.on_swipe(ges.direction) end
     return true
 end
@@ -139,7 +149,15 @@ function Popup:open()
     UIManager:show(self, mode(), self:box())
 end
 
--- Redraw with a new element.
+-- Where a window is in KOReader's stack (nil when it is not shown).
+local function level(widget)
+    for i, w in ipairs(UIManager._window_stack) do
+        if w.widget == widget then return i end
+    end
+end
+
+-- Redraw with a new element. It stays under the windows that are over it (the
+-- keyboard over the window it types into).
 function Popup:redraw(el)
     local before = self:box()
     self:setElement(el)
@@ -147,8 +165,14 @@ function Popup:redraw(el)
     if after.w < before.w or after.h < before.h then
         -- the strip no longer covered belongs to what is under the popup, which
         -- only a close repaints
+        local at = level(self)
         UIManager:close(self, mode(), before)
         UIManager:show(self, mode(), after)
+        local now = level(self)
+        if at and now and now > at then
+            local stack = UIManager._window_stack
+            table.insert(stack, at, table.remove(stack, now))
+        end
     else
         UIManager:setDirty(self, mode(), after:combine(before))
     end

@@ -45,6 +45,23 @@ function Anatomy.buttons(widget)
     return table_ and table_.buttons or {}
 end
 
+-- The rows of buttons as they are now: KOReader changes some after making them (Save lights up
+-- once a text is edited, a button shows the line number), on the button itself and not in the
+-- table that described it. Only buttons with an `id` can be changed so.
+function Anatomy.liveButtons(widget)
+    local rows, made = Anatomy.buttons(widget), widget.button_table and widget.button_table.button_by_id
+    if not made then return rows end
+    local out = {}
+    for i, row in ipairs(rows) do
+        out[i] = {}
+        for j, b in ipairs(row) do
+            local live = b.id and made[b.id]
+            out[i][j] = live and setmetatable({ text = live.text, text_func = false, enabled = live.enabled }, { __index = b }) or b
+        end
+    end
+    return out
+end
+
 -- The text a widget shows: its `text`, else the first text box it holds.
 function Anatomy.text(widget)
     if type(widget.text) == "string" then return widget.text end

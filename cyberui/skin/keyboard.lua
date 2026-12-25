@@ -141,6 +141,8 @@ Core.register({
         return {
             element = keyboard(vk, redraw),
             under = function() return parent and parent._cyber_popup end,
+            -- a window left as KOReader draws it (one with check boxes) gets its own touches
+            through = function() return not (parent and parent._cyber_popup) end,
             on_back = function() vk:onCloseWithKey(); return true end,
             on_shown = relayout,
             on_close = relayout,
