@@ -35,9 +35,21 @@ function InkAway.annotate()
     end)
 end
 
--- CyberUI icons for the glyphs of Ink Away's quick menu.
-local TILE_ICONS = { pen = "pen", booknotes = "notes", split = "split", board = "board", search = "search",
-    clipboard = "image", notebook = "book", library = "library", cards = "cards" }
+-- CyberUI icons for the options of Ink Away's quick menu, one of its own for each.
+local TILE_ICONS = { pen = "pen", booknotes = "notes", split = "split", board = "board", search = "annots",
+    clipboard = "capture", notebook = "sketchbook", library = "library", cards = "cards" }
+
+-- The icon of an option: CyberUI's, or for one it has no icon for, the one Ink
+-- Away draws itself (never another option's).
+local function tileIcon(name)
+    if TILE_ICONS[name] then return TILE_ICONS[name] end
+    local dir = require("cyberui/apps/addons").pluginsDir() .. "/" .. InkAway.folder .. "/ink/icons/"
+    local lfs = require("libs/libkoreader-lfs")
+    for _i, path in ipairs({ dir .. "cyber/" .. tostring(name) .. ".svg", dir .. tostring(name) .. ".svg" }) do
+        if lfs.attributes(path, "mode") == "file" then return path end
+    end
+    return "grid"
+end
 
 -- Ink Away's quick menu (its pen tab in the top menu) drawn as a CyberUI sheet,
 -- over home or, in a book, in a popup of its own, with the same actions and
@@ -55,7 +67,7 @@ function InkAway.quickMenu(ui, in_book)
     end)
     local actions = {}
     for _i, t in ipairs(tiles) do
-        actions[#actions + 1] = { icon = TILE_ICONS[t.icon] or "pen", label = t.title, sub = t.note,
+        actions[#actions + 1] = { icon = tileIcon(t.icon), label = t.title, sub = t.note,
             on_tap = function() require("ui/uimanager"):nextTick(t.run) end }
     end
     local o = {
