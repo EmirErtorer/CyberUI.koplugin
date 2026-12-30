@@ -8,6 +8,14 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-30
+
+Clearer icons in the Ink Away menu.
+
+### Fixed
+
+- **Icons in the Ink Away menu were hard to tell apart.** Annotations, the screenshot and the notebooks have icons that say what they open, and an option CyberUI doesn't know shows Ink Away's own icon in place of the pen.
+
 ## [1.6.1] - 2026-12-25
 
 KOReader's text editor works again, search windows take taps with the keyboard open, and search results are clean.
