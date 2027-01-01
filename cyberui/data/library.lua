@@ -4,6 +4,7 @@
 
 local lfs = require("libs/libkoreader-lfs")
 local Books = require("cyberui/data/books")
+local FolderNotes = require("cyberui/data/foldernotes")
 local History = require("cyberui/data/history")
 local Settings = require("cyberui/settings")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
@@ -83,6 +84,11 @@ function Library.list(dir)
     cached = { mtime = mtime, folders = folders, books = books }
     listings[dir] = cached
     return cached
+end
+
+-- What a folder's tile shows: { count, first } of the books directly inside.
+function Library.inside(dir)
+    return FolderNotes.get(dir, function() return Library.list(dir).books end)
 end
 
 -- Every book under the home folder (walked once, then cached until a change
