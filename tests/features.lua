@@ -997,9 +997,19 @@ do
     local seen = {}
     local real = UIManager.show
     UIManager.show = function(_self, w) seen[#seen + 1] = w.tag end
-    local abbreviated = require("apps/filemanager/filemanagerutil").abbreviate(book)
+    -- KOReader's message, as it names a file: with marks around the folders of the path
+    local function opening(path)
+        return "Opening file '" .. require("ui/bidi").filepath(require("apps/filemanager/filemanagerutil").abbreviate(path)) .. "'."
+    end
+    local deep = "/books/some folder/inside/A book.epub"
+    local BD = require("ui/bidi")
+    local plain = BD.filepath
+    BD.filepath = BD._filepath_ltr   -- (as KOReader sets it at its start, which the tests skip)
+    JackIn.silenced(deep, function() UIManager:show({ tag = "opening", timeout = 0, text = opening(deep) }) end)
+    BD.filepath = plain
+    Kit.ok(#seen == 0, "the opening message of a book inside folders is kept off the screen")
     JackIn.silenced(book, function()
-        UIManager:show({ tag = "opening", timeout = 0, text = "Opening file '" .. abbreviated .. "'." })
+        UIManager:show({ tag = "opening", timeout = 0, text = opening(book) })
         UIManager:show({ tag = "question", text = "Restore the notes?" })
     end)
     Kit.ok(#seen == 1 and seen[1] == "question", "only KOReader's own opening message is kept off the screen")
