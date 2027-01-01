@@ -12,6 +12,7 @@
 -- pre } as versions, from the last check).
 
 local UIManager = require("ui/uimanager")
+local OldCopy = require("cyberui/update/oldcopy")
 local Policy = require("cyberui/update/policy")
 local Settings = require("cyberui/settings")
 local Version = require("cyberui/version")
@@ -93,6 +94,7 @@ function Updater.install(release, step, done)
             local ok, res, uerr = pcall(require("cyberui/install/unpack").replace, zip, release, Policy.SELF.folder, Addons.pluginsDir(), Updater.folder())
             os.remove(zip)
             if not (ok and res) then return finish(nil, tostring(ok and uerr or res)) end
+            OldCopy.use(require("cyberui/install/unpack").previous(Addons.pluginsDir(), Updater.folder()))
             Updater.installed = release.version
             finish(true)
             UIManager:askForRestart(string.format(_("CyberUI %s is installed. Restart KOReader to use it."), release.version))

@@ -104,4 +104,27 @@ Kit.ok(Policy.due(100000, nil, nil) and not Policy.due(100000, 99000, nil) and n
     "the daily check is due once a day, not right after a failed try")
 Kit.ok(Policy.notes("## Added\n- **Bold** [link](http://x)"):find("// ADDED\n%- Bold link") ~= nil, "release notes read as plain lines")
 
+-- after an update the running version loads what it still needs from its own copy, not from the new one
+do
+    local OldCopy = require("cyberui/update/oldcopy")
+    local lfs = require("libs/libkoreader-lfs")
+    local dir = os.tmpname()
+    os.remove(dir)
+    lfs.mkdir(dir)
+    lfs.mkdir(dir .. "/cyberui")
+    local file = io.open(dir .. "/cyberui/onlyold.lua", "w")
+    file:write("return 'the old one'\n")
+    file:close()
+    local before = #package.loaders
+    Kit.ok(OldCopy.instead("cyberui/popup") == nil and #package.loaders == before, "nothing is done while no update waits for a restart")
+    OldCopy.use(dir)
+    Kit.ok(require("cyberui/onlyold") == "the old one", "a module not loaded yet comes from the old copy")
+    Kit.ok(type(require("cyberui/update/policy")) == "table", "and one that is not there from where it always did")
+    table.remove(package.loaders, 2)
+    package.loaded["cyberui/onlyold"] = nil
+    os.remove(dir .. "/cyberui/onlyold.lua")
+    lfs.rmdir(dir .. "/cyberui")
+    lfs.rmdir(dir)
+end
+
 Kit.finish("install")
