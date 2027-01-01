@@ -47,7 +47,7 @@ local function standard(path, o)
     local title, author = bookLines(path)
     return Panel:new({ shape = "header", title = _("JACK-IN"), title_right = _("DECRYPTING..."), pad = th.space.l, fill = "bg", width = cardWidth(o),
         child = Layout.Row:new({ gap = th.space.l, valign = "stretch", children = {
-            Cover:new({ path = path, width = size(o, 112), height = size(o, 164) }),
+            Cover:new({ path = path, width = size(o, 112), height = size(o, 164), ready = not (o and o.compact) }),
             Layout.Column:new({ grow = true, gap = th.space.xs, children = {
                 title, author, Layout.Spacer:new({ height = th.space.s }),
                 Label:new({ text = resumeLine(path), kind = "mono" }),
@@ -83,7 +83,7 @@ local function poster(path, o)
     local info = Books.info(path)
     return Panel:new({ shape = "brackets", pad = th.space.l, fill = "bg", width = cardWidth(o),
         child = Layout.Column:new({ gap = th.space.m, children = {
-            Layout.Row:new({ children = { Layout.Spacer:new({ grow = true }), Cover:new({ path = path, width = size(o, 210), height = size(o, 310) }),
+            Layout.Row:new({ children = { Layout.Spacer:new({ grow = true }), Cover:new({ path = path, width = size(o, 210), height = size(o, 310), ready = not (o and o.compact) }),
                 Layout.Spacer:new({ grow = true }) } }),
             Panel:new({ shape = "chamfer", corners = "tb", cut = "cut_small", fill = "accent", line = false, pad = th.space.m,
                 child = Layout.Column:new({ gap = th.space.xs, children = {
@@ -120,7 +120,7 @@ local function scanner(path, o)
     local title, author = bookLines(path, "heading")
     local rnd = Profile.rng(path)
     local cover = Layout.Overlay:new({ width = size(o, 130), height = size(o, 190), children = {
-        Cover:new({ path = path, width = size(o, 130), height = size(o, 190) }),
+        Cover:new({ path = path, width = size(o, 130), height = size(o, 190), ready = not (o and o.compact) }),
         Layout.Column:new({ children = { Layout.Spacer:new({ height = size(o, 70) }),
             Deco.Stripes:new({ dir = "h", height = px(22), period = px(3), thick = px(2), color = "accent" }) } }),
     } })

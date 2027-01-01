@@ -296,6 +296,8 @@ end
 
 -- One grid cell or list row for a folder or a book.
 function Library:cell(item, w, h, as_list)
+    -- the first page of the library is what each start shows first
+    local ready = self.page == 1 and self.trail ~= nil and #self.trail == 1
     if item.folder then
         local f = item.folder
         local path = f.path
@@ -305,8 +307,8 @@ function Library:cell(item, w, h, as_list)
             return ListRow.build({ icon = "folder", title = f.name, meta = f.virtual and string.format(_.n("%d BOOK", "%d BOOKS", f.count), f.count) or _("FOLDER"),
                 height = h, on_tap = open, on_hold = hold })
         end
-        local inside = not f.virtual and Data.list(path).books
-        local tile = BookTile.folder(f, w, h, f.virtual and f.count or #inside, open, f.virtual and f.first or inside[1])
+        local inside = not f.virtual and Data.inside(path)
+        local tile = BookTile.folder(f, w, h, f.virtual and f.count or inside.count, open, f.virtual and f.first or inside.first, ready)
         tile.on_hold = hold
         return tile
     end
@@ -322,7 +324,7 @@ function Library:cell(item, w, h, as_list)
     if self.selecting then
         return BookTile.build(p, w, h, { on_tap = open, on_hold = hold, badge = on and _("PICKED") or _("TAP"), badge_on = on })
     end
-    return BookTile.build(p, w, h, { on_tap = open, on_hold = hold })
+    return BookTile.build(p, w, h, { on_tap = open, on_hold = hold, ready = ready })
 end
 
 -- Extra row above the grid (search uses it for the query field).

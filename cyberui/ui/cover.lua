@@ -3,7 +3,8 @@
 -- "data card" with the title, author and a pattern, which is also what any
 -- style falls back to without a cover. Can carry a small badge (NEW, 64%,
 -- DONE). A folder shows its first book's cover stacked on two sheets with a
--- FOLDER strip; an empty one a card with a folder icon.
+-- FOLDER strip; an empty one a card with a folder icon. With `ready` the cover
+-- is also kept on disk for the next start (the first things shown, see CoverStore).
 
 local Blitbuffer = require("ffi/blitbuffer")
 local Element = require("cyberui/ui/element")
@@ -161,10 +162,10 @@ function Cover:drawFace(bb, x, y)
     local drawn = false
     local style = Cover.style()
     if (self.path or self.image) and style ~= "card" then
+        local art = style == "ascii" and Ascii.art(self.title or self.path and Books.info(self.path).title) or nil
         local img
-        if self.image then img = Covers.file(self.image, w - 2 * stroke, h - 2 * stroke)
-        else img = Covers.get(self.path, w - 2 * stroke, h - 2 * stroke) end
-        if img and style == "ascii" then img = Ascii.get(self.image or self.path, img, self.title or Books.info(self.path).title) end
+        if self.image then img = Covers.file(self.image, w - 2 * stroke, h - 2 * stroke, art)
+        else img = Covers.get(self.path, w - 2 * stroke, h - 2 * stroke, art, self.ready) end
         if img then
             local iw, ih = img:getWidth(), img:getHeight()
             local ix, iy = x + math.floor((w - iw) / 2), y + math.floor((h - ih) / 2)

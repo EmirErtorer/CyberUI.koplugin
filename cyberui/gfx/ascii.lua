@@ -3,8 +3,8 @@
 -- (dense ones where the picture stands out from the background), and on
 -- colour screens each character takes its cell's colour. Braille is drawn as
 -- dots, eight per cell, for the most detail. A few pixels are sampled per
--- cell, and results are cached per cover, size, set and theme, so a repaint
--- is a single blit.
+-- cell, and the art of a cover is kept (see Covers), so a repaint is a single
+-- blit.
 
 local Blitbuffer = require("ffi/blitbuffer")
 local Font = require("ui/font")
@@ -56,23 +56,6 @@ end
 -- Staggered thresholds for the eight braille dots of a cell (an ordered
 -- dither), so mid-tones show as partial patterns instead of vanishing.
 local DITHER = { 0.06, 0.56, 0.31, 0.81, 0.69, 0.19, 0.94, 0.44 }
-
-local MAX = 36
-local cache = {}   -- key -> { bb, used }
-local count, tick = 0, 0
-
--- Drop the least recently used result.
-local function evict()
-    local oldest, key
-    for k, e in pairs(cache) do
-        if not oldest or e.used < oldest then oldest, key = e.used, k end
-    end
-    if key then
-        cache[key].bb:free()
-        cache[key] = nil
-        count = count - 1
-    end
-end
 
 -- The monospaced face for art this wide: small characters on thumbnails so
 -- the picture still shows; bigger covers get more characters, so more detail.
@@ -230,19 +213,16 @@ function Ascii.render(img, w, h, opts)
     return out, over and true or false
 end
 
--- The art of a scaled cover at the cover's own size, drawn once and reused.
-function Ascii.get(path, img, title)
-    local th = Theme.get()
-    local set = Ascii.set()
-    local key = path .. "|" .. tostring(img) .. "|" .. set.id .. "|" .. th.version
-    tick = tick + 1
-    local e = cache[key]
-    if e then e.used = tick; return e.bb end
-    if count >= MAX then evict() end
-    local bb = Ascii.render(img, img:getWidth(), img:getHeight(), { set = set, title = title })
-    cache[key] = { bb = bb, used = tick }
-    count = count + 1
-    return bb
+-- How covers are redrawn now, for Covers.get: { id, draw(img) -> buffer },
+-- where `id` names everything the art depends on (the set, the colours, the
+-- size of the screen's pixels and, for the title set, the title).
+function Ascii.art(title)
+    local th, set = Theme.get(), Ascii.set()
+    local id = table.concat({ set.id, tostring(th.colour), Color.hex(th.rgb.bg), Color.hex(th.rgb.ink), Theme.px(1000),
+        set.id == "title" and title or "" }, ",")
+    return { id = id, draw = function(img)
+        return Ascii.render(img, img:getWidth(), img:getHeight(), { set = set, title = title })
+    end }
 end
 
 return Ascii

@@ -1630,6 +1630,76 @@ do
     table.remove(package.loaders, 2)
 end
 
+-- covers kept ready on disk, and what is remembered of the folders
+do
+    local lfs = require("libs/libkoreader-lfs")
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Store = require("cyberui/data/coverstore")
+    local tmp = os.tmpname()
+    os.remove(tmp)
+    lfs.mkdir(tmp)
+    local book = tmp .. "/a.epub"
+    local function write(text, t) local f = io.open(book, "w"); f:write(text); f:close(); lfs.touch(book, t, t) end
+    write("one", 1000000)
+    for _i, kind in ipairs({ Blitbuffer.TYPE_BB8, Blitbuffer.TYPE_BBRGB32 }) do
+        local bb = Blitbuffer.new(31, 17, kind)
+        for x = 0, 30 do for y = 0, 16 do bb:setPixel(x, y, Blitbuffer.Color8((x * 7 + y * 3) % 256)) end end
+        Store.keep(book, "k" .. kind, bb)
+        Kit.ok(Store.load(book, "k" .. kind) == nil, "a cover is not on disk before it is written")
+        Store.flush()
+        local got = Store.load(book, "k" .. kind)
+        local same = got ~= nil and got:getWidth() == 31 and got:getHeight() == 17 and got:getType() == kind
+        for x = 0, 30 do for y = 0, 16 do same = same and got:getPixel(x, y):getColor8().a == bb:getPixel(x, y):getColor8().a end end
+        Kit.ok(same, "a ready cover comes back as it was drawn, type " .. kind)
+        Kit.ok(Store.load(book, "other") == nil, "only under its own key")
+        if got then got:free() end
+        bb:free()
+    end
+    local bb = Blitbuffer.new(4, 4, Blitbuffer.TYPE_BB8)
+    Store.keep(book, "gone", bb)
+    Store.drop("gone")
+    bb:free()
+    Store.flush()
+    Kit.ok(Store.load(book, "gone") == nil, "a cover freed before it was written is left out")
+    write("one more", 1000000)
+    Kit.ok(Store.load(book, "k" .. Blitbuffer.TYPE_BB8) == nil, "a changed book's ready cover is not used")
+    write("one", 1000000)
+    Store.forget(book)
+    Kit.ok(Store.load(book, "k" .. Blitbuffer.TYPE_BB8) == nil, "a book's ready covers can be forgotten")
+    local max = Store.MAX
+    Store.MAX = 3
+    for i = 1, 6 do
+        local one = Blitbuffer.new(2, 2, Blitbuffer.TYPE_BB8)
+        Store.keep(book, "n" .. i, one)
+        Store.flush()
+        one:free()
+    end
+    local n = 0
+    for name in lfs.dir(Store.dir) do if name:sub(1, 1) ~= "." then n = n + 1 end end
+    Kit.ok(n == 3, "only so many are kept")
+    Store.MAX = max
+    Store.forget()
+
+    local Notes = require("cyberui/data/foldernotes")
+    local file = Notes.file
+    Notes.reset()
+    Notes.file = tmp .. "/notes.lua"
+    local dir, reads = tmp .. "/f", 0
+    lfs.mkdir(dir)
+    lfs.touch(dir, 1000000, 1000000)
+    local function read() reads = reads + 1; return { "x", "y" } end
+    local note = Notes.get(dir, read)
+    Kit.ok(note.count == 2 and note.first == "x" and reads == 1, "a folder is read once")
+    Notes.flush()
+    Notes.reset()
+    Kit.ok(Notes.get(dir, read).count == 2 and reads == 1, "and remembered at the next start")
+    lfs.touch(dir, 2000000, 2000000)
+    Notes.get(dir, read)
+    Kit.ok(reads == 2, "until it changes")
+    Notes.reset()
+    Notes.file = file
+end
+
 -- home asked for again: the same build paints nothing, a changed one does
 do
     local Same = require("cyberui/same")

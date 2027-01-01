@@ -131,7 +131,7 @@ local function activeFile(cur)
     local pages = st.pages and string.format(_("PG %d/%d"), math.floor(st.percent * st.pages + 0.5), st.pages) or ""
     return Panel:new({ shape = "brackets", label = _("ACTIVE_FILE"), pad = { th.space.l, th.space.l, th.space.l, th.space.l },
         child = Layout.Row:new({ gap = th.space.l, valign = "stretch", children = {
-            Cover:new({ path = path, width = Theme.px(104), height = Theme.px(152), on_tap = function() require("cyberui/actions").details(path) end }),
+            Cover:new({ path = path, width = Theme.px(104), height = Theme.px(152), ready = true, on_tap = function() require("cyberui/actions").details(path) end }),
             Layout.Column:new({ grow = true, gap = th.space.s, children = {
                 Label:new({ text = info.title, kind = "display", lines = 2 }),
                 Label:new({ text = who, kind = "body", color = "muted" }),
@@ -169,7 +169,7 @@ local function recentList(home, shown, shard)
         make = function(i, height, f)
             local item = books[i]
             local p = item.path
-            return ListRow.build({ path = p, title = Books.info(p).title, meta = Books.badge(p) .. " // " .. Format.ago(item.time),
+            return ListRow.build({ path = p, ready = true, title = Books.info(p).title, meta = Books.badge(p) .. " // " .. Format.ago(item.time),
                 height = height, thumb_w = math.floor(thumb_w * f), thumb_h = math.floor(thumb_h * f),
                 on_tap = function() home.picked = p; App.update() end,
                 on_hold = function() require("cyberui/actions").details(p) end })

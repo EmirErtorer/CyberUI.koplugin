@@ -343,6 +343,8 @@ function App.close(quitting)
     if not quitting then require("cyberui/lazyfm").fill() end
     UIManager:close(host, "ui")
     host, stack = nil, {}
+    require("cyberui/data/foldernotes").flush()
+    require("cyberui/data/coverstore").flush()   -- (written from the covers freed next)
     Covers.forget()
 end
 

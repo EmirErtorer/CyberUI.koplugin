@@ -27,7 +27,7 @@ function ListRow.build(o)
         local fit = math.min(h - th.space.s, ch)
         -- a cover of a given size that is taller than the row shrinks, keeping its shape
         if o.thumb_h then cw = math.floor(cw * fit / ch) end
-        kids[#kids + 1] = Cover:new({ path = o.path, image = o.image, title = o.image and o.title or nil, width = cw, height = fit })
+        kids[#kids + 1] = Cover:new({ path = o.path, image = o.image, title = o.image and o.title or nil, width = cw, height = fit, ready = o.ready })
     end
     local lines = { Label:new({ text = o.title, kind = o.title_kind or "heading", color = o.dim and "muted" or nil }) }
     if o.meta then lines[#lines + 1] = Label:new({ text = o.meta, kind = "mono_small", color = "muted" }) end

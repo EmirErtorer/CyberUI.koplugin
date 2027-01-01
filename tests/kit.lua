@@ -26,6 +26,12 @@ function Kit.boot(repo)
     Settings.get = function(k, d) local v = store:readSetting(k); if v == nil then return d end; return v end
     Settings.set = function(k, v) Settings.revision = Settings.revision + 1; store:saveSetting(k, v) end
     Settings.flush = function() end
+    -- and the files it keeps between starts
+    local scratch = (os.getenv("TMPDIR") or "/tmp") .. "/cyberui-test-"
+    require("cyberui/data/foldernotes").file = scratch .. "folders.lua"
+    os.remove(scratch .. "folders.lua")
+    require("cyberui/data/coverstore").dir = scratch .. "covers"
+    require("cyberui/data/coverstore").forget()
     Kit.checks, Kit.failures = 0, 0
     return Kit
 end

@@ -240,6 +240,7 @@ end
 -- window): what CyberUI keeps of it is read again.
 function CyberUI:onInvalidateMetadataCache(file)
     if not file then return end
+    require("cyberui/data/coverstore").forget(file)
     local App = _G.package.loaded["cyberui/app"]
     if App then
         require("cyberui/data/books").forget(file)
