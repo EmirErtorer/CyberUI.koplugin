@@ -8,6 +8,17 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+## [1.7.0-beta.1] - 2027-01-01 *Prerelease*
+
+A speed test build: books and the library open faster, most of all the first time after a start. Your settings and reading data stay as they are.
+
+### Changed
+
+- **The library opens much faster the first time after a start.** Folder counts and the first covers are remembered between starts.
+- **Books open faster with the opening card on.** KOReader's "Opening file" message no longer covers the card for books in folders.
+- **Home appears sooner when you leave a book.** Your progress is saved right after home is shown.
+- **Lighter library pages**, a quicker "recent" order in big libraries and less memory used after a start.
+
 ## [1.6.2] - 2026-12-30
 
 Clearer icons in the Ink Away menu.
