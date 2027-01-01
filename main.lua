@@ -25,7 +25,8 @@ local function packStart()
     if Icons then pcall(Icons.packStart) end
 end
 
--- (KOReader closing within seconds of its start packs it then)
+-- (KOReader closing within seconds of its start packs it then, and settings
+-- waiting to be written are)
 do
     local UIManager = require("ui/uimanager")
     if not UIManager._cyberui_packs_on_quit then
@@ -33,6 +34,8 @@ do
         local quit = UIManager.quit
         UIManager.quit = function(...)
             packStart()
+            local Settings = _G.package.loaded["cyberui/settings"]
+            if Settings then pcall(Settings.finish) end
             return quit(...)
         end
     end
@@ -226,6 +229,13 @@ CyberUI.onNotCharging = CyberUI.onCharging
 function CyberUI:onSuspend()
     require("cyberui/sleep").install()
     require("cyberui/data/gigs").settle()
+    require("cyberui/settings").finish()
+end
+
+-- KOReader writes its settings: so do the ones waiting here.
+function CyberUI:onFlushSettings()
+    local Settings = _G.package.loaded["cyberui/settings"]
+    if Settings then Settings.finish() end
 end
 
 -- A book was closed in the reader: its details changed, and the next file

@@ -8,7 +8,10 @@ local Settings = {}
 
 Settings.revision = 0   -- counts changes (what was painted from them may be old)
 
+Settings.SOON_S = 0.5    -- how long Settings.saveSoon waits
+
 local store
+local soon = false   -- is a write waiting (see Settings.saveSoon)?
 
 -- Open the settings file on first use.
 local function open()
@@ -39,7 +42,23 @@ end
 
 -- Write pending changes to disk.
 function Settings.flush()
+    soon = false
     if store then store:flush() end
+end
+
+-- Save a setting, and write it to disk a moment later: for what changes while
+-- a book opens or closes, when the reader is waiting for the screen and a write
+-- would hold it up. Settings.finish writes it at once.
+function Settings.saveSoon(key, value)
+    Settings.set(key, value)
+    if soon then return end
+    soon = true
+    require("ui/uimanager"):scheduleIn(Settings.SOON_S, Settings.finish)
+end
+
+-- Write what Settings.saveSoon still holds (the device sleeps, KOReader ends).
+function Settings.finish()
+    if soon then Settings.flush() end
 end
 
 return Settings

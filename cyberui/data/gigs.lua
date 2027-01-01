@@ -293,7 +293,7 @@ function Gigs.accept(path)
     d.quotes[path] = q
     d.seen[path] = nil
     cache = nil
-    Settings.save("gigs", d)
+    Settings.saveSoon("gigs", d)
 end
 
 -- The price of an accepted gig, or nil when the book is not one (or its
@@ -325,7 +325,7 @@ local function plainQuote(path)
     local d = data()
     d.quotes[path] = q
     d.seen[path] = nil
-    Settings.save("gigs", d)
+    Settings.saveSoon("gigs", d)
     return q
 end
 
@@ -475,7 +475,7 @@ function Gigs.settle()
     local rec = paceRecord(cur.path)
     rec.counted, rec.quick = rec.counted + (cur.counted or 0), rec.quick + (cur.quick or 0)
     cur.counted, cur.quick = 0, 0
-    Settings.save("gigs", d)
+    Settings.saveSoon("gigs", d)
     if total > 0 then
         receipt = receipt or { total = 0, finished = false, gig = false }
         receipt.total, receipt.finished, receipt.gig = receipt.total + total, receipt.finished or finished, receipt.gig or gig

@@ -1630,6 +1630,30 @@ do
     table.remove(package.loaders, 2)
 end
 
+-- a book still open: its progress and highlights are known before they are on disk
+do
+    local Books = require("cyberui/data/books")
+    local Shards = require("cyberui/data/shards")
+    local LuaSettings = require("luasettings")
+    local kept = Shards.file
+    local file = os.tmpname()
+    Shards.reset()
+    Shards.file = file
+    local live = LuaSettings:wrap({ percent_finished = 0.42, summary = { status = "reading" }, doc_pages = 100,
+        annotations = { { text = "A line kept", datetime = "2026-01-01", page = 3 } } })
+    local revision = Books.revision
+    Books.forget("/no/such/book.epub", live)
+    local st = Books.state("/no/such/book.epub")
+    Kit.ok(st.status == "reading" and st.percent == 0.42 and st.annotated == true, "a book still open gives its state from memory")
+    Kit.ok(Books.revision == revision + 1, "and what was worked out from it is out of date")
+    Shards.take("/no/such/book.epub", live)
+    Kit.ok(Shards.count() == 1 and Shards.all()[1].text == "A line kept", "and its highlights")
+    Books.forget("/no/such/book.epub")
+    Shards.reset()
+    Shards.file = kept
+    os.remove(file)
+end
+
 -- covers kept ready on disk, and what is remembered of the folders
 do
     local lfs = require("libs/libkoreader-lfs")

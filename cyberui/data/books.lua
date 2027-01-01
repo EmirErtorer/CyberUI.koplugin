@@ -144,10 +144,12 @@ function Books.badge(path)
 end
 
 -- Forget what is known about a book (it was just read, moved or changed).
-function Books.forget(path)
+-- `live`, the settings of a book still open, gives its reading state anew.
+function Books.forget(path, live)
     Books.revision = Books.revision + 1
     info_cache[path] = nil
     BookList.resetBookInfoCache(path)
+    if live then BookList.setBookInfoCache(path, live) end
 end
 
 -- Check every second whether background extraction has ended.

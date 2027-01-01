@@ -3,6 +3,7 @@
 -- and toasts, ticks the clock, and hands books to the reader and back.
 
 local Device = require("device")
+local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local UIManager = require("ui/uimanager")
 local Books = require("cyberui/data/books")
@@ -175,7 +176,7 @@ end
 
 -- Make CyberUI the place closed books return to, or stop that.
 function App.setHome(on)
-    if App.isHome() ~= on then Settings.save("home_active", on) end
+    if App.isHome() ~= on then Settings.saveSoon("home_active", on) end
 end
 
 -- Open CyberUI at a screen (home by default), on top of everything.
@@ -268,10 +269,11 @@ function App.realClose(ui, file)
     if ok and host then host.ignore_before = now end
 end
 
--- Leave the open book for home at once: progress is saved and home painted
--- first. Then KOReader closes the book and rebuilds its file browser under
--- home (without a full-screen flash), so going home takes one paint; with
--- parking on, the book is only put away and stays open until it is needed.
+-- Leave the open book for home at once: home is painted first, from the open
+-- book's own progress, and then the progress is written to disk. Then KOReader
+-- closes the book and rebuilds its file browser under home (without a
+-- full-screen flash), so going home takes one paint; with parking on, the
+-- book is only put away and stays open until it is needed.
 function App.homeFromBook(ui)
     -- (newer KOReader only: 2026.07.1 does not have it)
     if UIManager.setSuspendRepaints then UIManager:setSuspendRepaints(false) end
@@ -280,13 +282,17 @@ function App.homeFromBook(ui)
     if #(UIManager._refresh_func_stack or {}) > 0 then UIManager:forceRePaint() end
     local file = ui.document and ui.document.file
     local Park = require("cyberui/park")
+    ui:handleEvent(Event:new("SaveSettings"))   -- (the book's settings take its progress, in memory)
     local parked = Park.park(ui)
-    if not parked then ui:saveSettings() end
-    App.bookClosed(file)
+    App.bookClosed(file, ui.doc_settings)
     App.setHome(true)
     App.raise()
     UIManager:forceRePaint()
-    if parked then return end
+    if parked then
+        ui:saveSettings()
+        require("cyberui/data/shards").written(file)
+        return
+    end
     prepainted = true
     UIManager:nextTick(function() App.realClose(ui, file) end)
 end
@@ -580,13 +586,15 @@ function App.payoutNotice()
     end
 end
 
--- A book was closed: what CyberUI knows about it is stale.
-function App.bookClosed(path)
+-- A book was closed: what CyberUI knows about it is stale. `live` is the
+-- book's settings while it is still open and they are not on disk yet.
+function App.bookClosed(path, live)
     local Gigs = require("cyberui/data/gigs")
     if Gigs.settle() > 0 then UIManager:scheduleIn(0.8, App.payoutNotice) end
     if path then
-        require("cyberui/data/shards").refresh(path)
-        Books.forget(path)
+        local Shards = require("cyberui/data/shards")
+        if live then Shards.take(path, live) else Shards.refresh(path) end
+        Books.forget(path, live)
         -- (a cover found stays: KOReader says when one changes, see main.lua)
         Covers.forget(path, true)
     end

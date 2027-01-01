@@ -71,9 +71,9 @@ local function make(path, a)
 end
 
 -- The highlights saved in a book's reading data (this KOReader's list, and the
--- older per-page one), as shards.
-function Shards.of(path)
-    local ds = require("docsettings"):open(path)
+-- older per-page one), as shards. `live`: the data of a book still open.
+function Shards.of(path, live)
+    local ds = live or require("docsettings"):open(path)
     local out = {}
     for _i, a in ipairs(ds:readSetting("annotations") or {}) do
         if a.text and a.text ~= "" then out[#out + 1] = make(path, a) end
@@ -86,6 +86,13 @@ function Shards.of(path)
     return out
 end
 
+-- Put a book's highlights in the index, as of `stamp` (its reading data's age).
+local function put(path, stamp, list)
+    while #list > PER_BOOK do list[#list] = nil end
+    books()[path] = { stamp = stamp, list = list }
+    flat, shown = nil, nil
+end
+
 -- Read one book into the index when its reading data changed; true if it did.
 local function read(path)
     local file = sidecar(path)
@@ -96,16 +103,27 @@ local function read(path)
     end
     local stamp = lfs.attributes(file, "modification")
     if index[path] and index[path].stamp == stamp then return false end
-    local list = Shards.of(path)
-    while #list > PER_BOOK do list[#list] = nil end
-    index[path] = { stamp = stamp, list = list }
-    flat, shown = nil, nil
+    put(path, stamp, Shards.of(path))
     return true
 end
 
 -- Take a book's highlights into the index now (it was just read).
 function Shards.refresh(path)
     if read(path) then store:flush() end
+end
+
+-- The same for a book still open, from its settings in memory (`live`):
+-- nothing is read or written until Shards.written says they are on disk.
+function Shards.take(path, live)
+    put(path, nil, Shards.of(path, live))
+end
+
+-- The settings of a book taken that way are on disk now: keep its highlights.
+function Shards.written(path)
+    local file, entry = sidecar(path), books()[path]
+    if not (file and entry) then return end
+    entry.stamp = lfs.attributes(file, "modification")
+    store:flush()
 end
 
 -- Do a few books of the pass, then ask for the next tick.

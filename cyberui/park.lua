@@ -115,8 +115,8 @@ local function check()
 end
 
 -- Park the open book (`ui`, KOReader's reader) instead of closing it: the
--- chrome is closed as KOReader does when it switches books, the book's
--- progress and reading time are saved, and the reading clock is paused.
+-- chrome is closed as KOReader does when it switches books, the reading time
+-- is saved and the reading clock is paused (App.homeFromBook saves the progress).
 -- False when it cannot be done (the caller then closes the book as usual).
 function Park.park(ui)
     if not (Park.enabled() and ui and ui.document) then return false end
@@ -124,11 +124,6 @@ function Park.park(ui)
     ui:handleEvent(Event:new("CloseReaderMenu"))
     ui:handleEvent(Event:new("CloseConfigMenu"))
     if ui.highlight and ui.highlight.onClose then pcall(ui.highlight.onClose, ui.highlight) end
-    ui:saveSettings()
-    pcall(function()
-        require("ui/widget/booklist").setBookInfoCacheProperty(ui.document.file, "percent_finished",
-            ui.doc_settings:readSetting("percent_finished"))
-    end)
     -- the page being read counts up to now and the numbers reach the database
     -- (home shows them); the clock then stops until the book is read again
     local stats = ui.statistics
