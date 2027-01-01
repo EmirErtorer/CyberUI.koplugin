@@ -19,7 +19,8 @@ local Host = InputContainer:extend({
     covers_fullscreen = true,
     root = nil,        -- element tree of the current screen
     overlay = nil,     -- dialog element shown over it
-    toast = nil,       -- notice element at the top
+    notice = nil,      -- notice element near the bottom (never call it "toast": KOReader takes a window
+                       -- with that field for a passing notice, and puts books and the sleep screen under it)
     invisible = false, -- a book is open over it (see App.bookOpened)
 })
 
@@ -57,7 +58,7 @@ end
 -- Lay out only the overlay and the toast (the screen under them stays as laid out).
 function Host:layoutOverlays()
     if self.overlay then self.overlay:layout(self.overlay:naturalWidth() or self.dimen.w, nil) end
-    if self.toast then self.toast:layout(nil, nil) end
+    if self.notice then self.notice:layout(nil, nil) end
 end
 
 -- Show a new element tree.
@@ -85,7 +86,7 @@ end
 
 -- Where the toast sits: centred near the bottom, clear of the tab bar.
 function Host:toastPos()
-    local t = self.toast
+    local t = self.notice
     local th = Theme.get()
     return math.floor((self.dimen.w - t.w) / 2), self.dimen.h - th.size.tabbar - th.space.xl - t.h
 end
@@ -171,9 +172,9 @@ function Host:paintAll(bb, x, y)
         end
         o:paint(bb, x + ox, y + oy)
     end
-    if self.toast then
+    if self.notice then
         local tx, ty = self:toastPos()
-        self.toast:paint(bb, x + tx, y + ty)
+        self.notice:paint(bb, x + tx, y + ty)
     end
 end
 
@@ -182,6 +183,14 @@ local function box(el)
     return Geom:new({ x = el.x, y = el.y, w = el.w, h = el.h })
 end
 Host.box = box
+
+-- Hide the window while a book is open over it, or bring it back. Hidden, it
+-- does not count as covering the screen: were it ever left on top, KOReader
+-- would paint nothing under it, and the screen would stay as it was.
+function Host:setHidden(hidden)
+    self.invisible = hidden
+    self.covers_fullscreen = not hidden
+end
 
 -- Flash the element inverted at once, run its action, then repaint the area
 -- unless the action already redrew the screen.

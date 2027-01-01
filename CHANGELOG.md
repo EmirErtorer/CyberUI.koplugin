@@ -8,6 +8,10 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The screen could freeze until the device was restarted.** A book opened, or the device put to sleep, while a notice was showing (the payout after reading, for example) could end up under a hidden CyberUI window that took every touch. Books and the sleep screen always come on top, and waking up draws the screen again.
+
 ## [1.7.0-beta.1] - 2027-01-01 *Prerelease*
 
 A speed test build: books and the library open faster, most of all the first time after a start. Your settings and reading data stay as they are.

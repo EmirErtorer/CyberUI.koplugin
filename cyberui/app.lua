@@ -109,7 +109,7 @@ function App.turnPage()
     local old = host.root
     build()
     host:markRepainted()
-    local parts = not host.overlay and not host.toast and Host.carry(old, host.root, host.pressed, {})
+    local parts = not host.overlay and not host.notice and Host.carry(old, host.root, host.pressed, {})
     if not parts or #parts == 0 then return dirty("ui") end
     local region
     for _i, p in ipairs(parts) do
@@ -198,7 +198,7 @@ end
 
 -- A book is open over the window: hide it, so a book reload cannot flash home.
 function App.bookOpened()
-    if host then host.invisible = true end
+    if host then host:setHidden(true) end
 end
 
 -- Show the hidden window again if no book or file browser follows a closed book.
@@ -216,7 +216,7 @@ end
 -- Bring the window back to the top with fresh data (after a book closes).
 function App.raise()
     if not host then return App.open() end
-    host.invisible = false
+    host:setHidden(false)
     if prepainted then
         -- home was painted before the book closed: put it back on top of the
         -- file browser KOReader just built, without painting it again
@@ -363,7 +363,7 @@ end
 -- only when it would look different (an e-ink refresh for nothing otherwise).
 local function homeAgain()
     local old, old_state = host.root, host.built_state
-    local same = old ~= nil and old.x ~= nil and onTop() and not host.overlay and not host.toast
+    local same = old ~= nil and old.x ~= nil and onTop() and not host.overlay and not host.notice
     build()
     if same and Same.trees(old, old_state, host.root, host.built_state) then
         Host.place(old, host.root)
@@ -473,14 +473,14 @@ end
 -- A short notice near the bottom for two seconds.
 function App.toast(text)
     if not host then return end
-    host.toast = require("cyberui/ui/dialog").toast(text)
+    host.notice = require("cyberui/ui/dialog").toast(text)
     host:relayout()
     dirty("ui")
     if toast_timer then UIManager:unschedule(toast_timer) end
     toast_timer = function()
         toast_timer = nil
-        if host and host.toast then
-            host.toast = nil
+        if host and host.notice then
+            host.notice = nil
             dirty("ui")
         end
     end
