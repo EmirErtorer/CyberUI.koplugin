@@ -8,9 +8,32 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+## [1.7.0] - 2027-01-01
+
+Faster books and library, and no more frozen screens. The first time you open the library after a start takes less than half as long, and fast taps are safe.
+
+| | 1.6.2 | 1.7.0 | |
+|---|---|---|---|
+| Library, first time after a start | 47 ms | 18 ms | **2.6x faster** |
+| Opening a book, with the opening card | 66 ms | 54 ms | **17% faster** |
+| Start and open the library | 236 ms | 206 ms | **13% faster** |
+
+Medians on a computer with a library of 2,692 books. An e-reader is slower in both columns.
+
+### Changed
+
+- **The library opens much faster the first time after a start.** Folder counts and the first covers are remembered between starts.
+- **Books open faster with the opening card on.** KOReader's "Opening file" message no longer covers the card for books in folders.
+- **Home appears sooner when you leave a book.** Your progress is saved right after home is shown.
+- **Lighter library pages**, a quicker "recent" order in big libraries and less memory used after a start.
+
 ### Fixed
 
-- **The screen could freeze until the device was restarted.** A book opened, or the device put to sleep, while a notice was showing (the payout after reading, for example) could end up under a hidden CyberUI window that took every touch. Books and the sleep screen always come on top.
+- **The screen could freeze until the device was restarted.** A book opened, or the device put to sleep, while a notice was showing (the payout after reading, for example) could end up under a hidden CyberUI window that took every touch.
+- **Quick taps no longer open a book twice**, or press something on a screen that was not drawn yet.
+- **A damaged book cover cache no longer stops KOReader from starting**, and damaged files of CyberUI's own are made again.
+- **After midnight, "today" stayed yesterday** on home until KOReader was restarted.
+- **Older grey screens in night mode:** pressing something as wide as the screen could crash KOReader.
 
 ## [1.7.0-beta.1] - 2027-01-01 *Prerelease*
 

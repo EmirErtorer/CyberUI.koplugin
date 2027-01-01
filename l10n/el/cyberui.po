@@ -237,7 +237,7 @@ msgstr "Αρχείο"
 msgid "System"
 msgstr "Σύστημα"
 
-#: cyberui/app.lua
+#: cyberui/app.lua main.lua
 msgid "Something went wrong; see crash.log"
 msgstr "Κάτι πήγε στραβά· δείτε το crash.log"
 

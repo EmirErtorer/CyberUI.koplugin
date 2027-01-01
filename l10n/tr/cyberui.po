@@ -237,7 +237,7 @@ msgstr "Günlük"
 msgid "System"
 msgstr "Sistem"
 
-#: cyberui/app.lua
+#: cyberui/app.lua main.lua
 msgid "Something went wrong; see crash.log"
 msgstr "Bir şeyler ters gitti; crash.log dosyasına bak"
 

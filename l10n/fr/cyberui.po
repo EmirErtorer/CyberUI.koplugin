@@ -237,7 +237,7 @@ msgstr "Journal"
 msgid "System"
 msgstr "Système"
 
-#: cyberui/app.lua
+#: cyberui/app.lua main.lua
 msgid "Something went wrong; see crash.log"
 msgstr "Un problème est survenu ; voir crash.log"
 

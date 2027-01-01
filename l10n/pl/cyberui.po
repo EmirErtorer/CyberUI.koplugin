@@ -246,7 +246,7 @@ msgstr "Dziennik"
 msgid "System"
 msgstr "System"
 
-#: cyberui/app.lua
+#: cyberui/app.lua main.lua
 msgid "Something went wrong; see crash.log"
 msgstr "Coś poszło nie tak; zobacz crash.log"
 

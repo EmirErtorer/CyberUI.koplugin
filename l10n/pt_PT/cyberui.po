@@ -237,7 +237,7 @@ msgstr "Registo"
 msgid "System"
 msgstr "Sistema"
 
-#: cyberui/app.lua
+#: cyberui/app.lua main.lua
 msgid "Something went wrong; see crash.log"
 msgstr "Algo correu mal; consulte o crash.log"
 
