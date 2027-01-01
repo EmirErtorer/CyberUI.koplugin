@@ -1656,6 +1656,38 @@ do
     os.remove(file)
 end
 
+-- the recent order, made without sorting everything again, is the one a full sort gives
+do
+    local Library = require("cyberui/data/library")
+    local History = require("cyberui/data/history")
+    local lfs = require("libs/libkoreader-lfs")
+    local tmp = os.tmpname()
+    os.remove(tmp)
+    lfs.mkdir(tmp)
+    for i = 1, 12 do
+        local f = io.open(tmp .. "/book" .. i .. ".epub", "w")
+        f:close()
+        lfs.touch(tmp .. "/book" .. i .. ".epub", 1000000 + (i % 5) * 100, 1000000 + (i % 5) * 100)
+    end
+    local books = Library.list(tmp).books
+    local map = { [books[3]] = 50, [books[7]] = 90, [books[9]] = 50, [books[12]] = 70 }
+    local real = History.openedMap
+    History.openedMap = function() return map end
+    local want = {}
+    for i, p in ipairs(books) do want[i] = p end
+    table.sort(want, function(x, y)
+        local ox, oy = map[x] or 0, map[y] or 0
+        if ox ~= oy then return ox > oy end
+        local mx, my = lfs.attributes(x, "modification"), lfs.attributes(y, "modification")
+        if mx ~= my then return mx > my end
+        return x < y
+    end)
+    Kit.ok(table.concat(Library.sortNow(books, "recent"), "|") == table.concat(want, "|"), "opened books come first, the rest by age")
+    History.openedMap = real
+    for i = 1, 12 do os.remove(tmp .. "/book" .. i .. ".epub") end
+    lfs.rmdir(tmp)
+end
+
 -- covers kept ready on disk, and what is remembered of the folders
 do
     local lfs = require("libs/libkoreader-lfs")

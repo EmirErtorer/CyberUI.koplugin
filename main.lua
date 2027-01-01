@@ -232,12 +232,6 @@ function CyberUI:onSuspend()
     require("cyberui/settings").finish()
 end
 
--- KOReader writes its settings: so do the ones waiting here.
-function CyberUI:onFlushSettings()
-    local Settings = _G.package.loaded["cyberui/settings"]
-    if Settings then Settings.finish() end
-end
-
 -- A book was closed in the reader: its details changed, and the next file
 -- browser shown is a return from it.
 function CyberUI:onCloseDocument()

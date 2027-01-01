@@ -289,7 +289,11 @@ function App.homeFromBook(ui)
     App.raise()
     UIManager:forceRePaint()
     if parked then
-        ui:saveSettings()
+        -- (as KOReader writes them: see ReaderUI:saveSettings, whose event was sent above)
+        local DocSettings = require("docsettings")
+        if DocSettings.saveSettingsArcFile then DocSettings.saveSettingsArcFile(ui.doc_settings, nil, true) end
+        ui.doc_settings:flush()
+        G_reader_settings:flush()
         require("cyberui/data/shards").written(file)
         return
     end

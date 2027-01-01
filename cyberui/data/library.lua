@@ -13,7 +13,9 @@ local Library = {}
 
 local listings = {}   -- dir -> { mtime, folders, books }
 local index           -- { books = {paths}, built = time } for the whole library
+local last_added      -- the last list put in the order of Library.added: { books, n, out }
 local last_sort       -- the last sort asked for and its answer (turning a page asks again)
+local modified = {}   -- file -> when it was last changed, as its folder was listed
 local generation = 0  -- counts resets of the library (what a cached sort key was read from)
 
 local MAX_DEPTH = 8
@@ -59,28 +61,37 @@ function Library.startTrail()
     return { Library.home() }
 end
 
+-- `list` sorted by name whatever the capitals, `name` giving each entry's
+-- (each is put in small letters once, not at every comparison).
+local function byName(list, name)
+    local low = {}
+    for _i, e in ipairs(list) do low[e] = name(e):lower() end
+    table.sort(list, function(a, b) return low[a] < low[b] end)
+end
+
 -- Books and subfolders directly inside `dir`, names sorted.
 function Library.list(dir)
     local mtime = lfs.attributes(dir, "modification")
     local cached = listings[dir]
     if cached and cached.mtime == mtime then return cached end
-    local folders, books = {}, {}
+    local folders, books, attr = {}, {}, {}
     local ok, iter, state = pcall(lfs.dir, dir)
     if ok then
         for name in iter, state do
             if name:sub(1, 1) ~= "." and not name:match("%.sdr$") then
                 local path = dir .. "/" .. name
-                local mode = lfs.attributes(path, "mode")
-                if mode == "directory" then
+                local found = lfs.attributes(path, attr)   -- (the same table filled again for each file)
+                if found and attr.mode == "directory" then
                     folders[#folders + 1] = { path = path, name = name }
-                elseif mode == "file" and Books.isBook(path) then
+                elseif found and attr.mode == "file" and Books.isBook(path) then
                     books[#books + 1] = path
+                    modified[path] = attr.modification
                 end
             end
         end
     end
-    table.sort(folders, function(a, b) return a.name:lower() < b.name:lower() end)
-    table.sort(books, function(a, b) return a:lower() < b:lower() end)
+    byName(folders, function(f) return f.name end)
+    byName(books, function(b) return b end)
     cached = { mtime = mtime, folders = folders, books = books }
     listings[dir] = cached
     return cached
@@ -138,19 +149,29 @@ end
 -- Forget cached listings so the next look reads the disk again; the index is
 -- kept for its count until it is walked again.
 function Library.reset()
-    listings = {}
-    last_sort = nil
+    listings, modified = {}, {}
+    last_sort, last_added = nil, nil
     generation = generation + 1
     if index then index.stale = true end
+end
+
+-- When a file was last changed (known from listing its folder, or asked for).
+local function modifiedAt(path)
+    local t = modified[path]
+    if not t then
+        t = lfs.attributes(path, "modification") or 0
+        modified[path] = t
+    end
+    return t
 end
 
 -- Sort keys for each sort order.
 -- (`opened` is the history's file -> last opened map, read once per sort.)
 local SORTS = {
-    recent = function(p, opened) return -(opened[p] or 0), -(lfs.attributes(p, "modification") or 0) end,
+    recent = function(p, opened) return -(opened[p] or 0), -modifiedAt(p) end,
     title = function(p) return Books.info(p).title:lower(), 0 end,
     author = function(p) return (Books.info(p).author or "~"):lower(), 0 end,
-    added = function(p) return -(lfs.attributes(p, "modification") or 0), 0 end,
+    added = function(p) return -modifiedAt(p), 0 end,
     series = function(p) local i = Books.info(p); return (i.series or "~"):lower(), tonumber(i.series_index) or 0 end,
     progress = function(p) return -Books.state(p).percent, 0 end,
     pages = function(p) return -(Books.info(p).pages or 0), 0 end,
@@ -193,9 +214,32 @@ local function keysFor(order, stamp)
     return kc
 end
 
+-- Every book in the order last opened: those opened come first, and all the
+-- others stay in the order they were added, which only changes with the files.
+-- So opening a book moves it to the front without sorting the library again.
+local function sortRecent(books)
+    local opened = History.openedMap()
+    if not (last_added and last_added.books == books and last_added.n == #books) then
+        last_added = { books = books, n = #books, out = Library.sortNow(books, "added") }
+    end
+    local out, rest = {}, {}
+    for _i, p in ipairs(last_added.out) do
+        if opened[p] then out[#out + 1] = p else rest[#rest + 1] = p end
+    end
+    local place = {}   -- (books opened in the same second stay as they were)
+    for i, p in ipairs(out) do place[p] = i end
+    table.sort(out, function(x, y)
+        if opened[x] ~= opened[y] then return opened[x] > opened[y] end
+        return place[x] < place[y]
+    end)
+    for _i, p in ipairs(rest) do out[#out + 1] = p end
+    return out
+end
+
 -- Sort without looking at the last answer.
 function Library.sortNow(books, order, reverse)
     if not SORTS[order] then order = "recent" end
+    if order == "recent" and not reverse then return sortRecent(books) end
     local key = SORTS[order]
     local opened = History.openedMap()
     local kc = keysFor(order, generation .. "/" .. Books.revision .. "/" .. History.stamp())
