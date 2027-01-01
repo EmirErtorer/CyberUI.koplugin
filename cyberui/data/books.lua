@@ -19,12 +19,38 @@ local info_cache = {}     -- path -> facts
 local waiting = {}        -- path -> true while queued for extraction
 local on_extracted = {}   -- callbacks for when background extraction ends
 local polling = false
+local tries = {}          -- path -> times it was queued and still came back unread
 local NONE = {}           -- the genres of a book without any
+
+-- A book that never gets read (no memory for the background process) is asked
+-- for this often a session: each time redraws the screen.
+local MAX_TRIES = 3
+
+-- A cache that cannot be read (damaged, or held by another program) is left
+-- alone for a while after this many failures: each try opens the file again.
+local MAX_FAILS, REST_S = 3, 60
+local fails, rest_until = 0, 0
 
 -- CoverBrowser's book info cache, or nil when that plugin is off.
 local function bim()
     local ok, m = pcall(require, "bookinfomanager")
     return ok and m or nil
+end
+
+-- What CoverBrowser's cache holds about a book (with its cover when `cover`),
+-- or nil. A damaged cache gives nothing instead of ending the screen being drawn.
+-- The second value tells whether asking for the book to be read makes sense.
+function Books.cached(path, cover)
+    local m = bim()
+    if not m or (fails >= MAX_FAILS and os.time() < rest_until) then return nil, false end
+    local ok, bi = pcall(m.getBookInfo, m, path, cover)
+    if not ok then
+        fails, rest_until = fails + 1, os.time() + REST_S
+        require("logger").warn("CyberUI: CoverBrowser's cache:", bi)
+        return nil, false
+    end
+    fails = 0
+    return bi, true
 end
 
 -- Is this file something KOReader can open?
@@ -60,8 +86,7 @@ end
 -- The details the book itself holds, from CoverBrowser's cache (read when
 -- asked for, not kept: only the editor needs them).
 function Books.original(path)
-    local m = bim()
-    local bi = m and m:getBookInfo(path, false)
+    local bi = Books.cached(path, false)
     if not (bi and bi.has_meta) then return {} end
     return {
         title = bi.title, authors = bi.authors, series = bi.series, series_index = bi.series_index,
@@ -94,8 +119,7 @@ end
 function Books.info(path)
     local info = info_cache[path]
     if info then return info end
-    local m = bim()
-    local bi = m and m:getBookInfo(path, false)
+    local bi, readable = Books.cached(path, false)
     if bi and bi.has_meta then
         info = {
             path = path,
@@ -112,7 +136,7 @@ function Books.info(path)
         }
     else
         info = { path = path, title = fileTitle(path), known = bi ~= nil }
-        if not bi and m then Books.queue(path) end
+        if not bi and readable then Books.queue(path) end
     end
     info_cache[path] = withCustom(info, path)
     return info_cache[path]
@@ -156,7 +180,7 @@ end
 -- `live`, the settings of a book still open, gives its reading state anew.
 function Books.forget(path, live)
     Books.revision = Books.revision + 1
-    info_cache[path] = nil
+    info_cache[path], tries[path] = nil, nil
     BookList.resetBookInfoCache(path)
     if live then BookList.setBookInfoCache(path, live) end
 end
@@ -184,7 +208,8 @@ end
 -- Ask CoverBrowser to read a book's details in the background (batched to
 -- the next tick so a whole screen's books go together).
 function Books.queue(path)
-    if waiting[path] then return end
+    if waiting[path] or (tries[path] or 0) >= MAX_TRIES then return end
+    tries[path] = (tries[path] or 0) + 1
     waiting[path] = true
     if polling then return end
     polling = true
@@ -195,7 +220,8 @@ function Books.queue(path)
         for p in pairs(waiting) do
             files[#files + 1] = { filepath = p, cover_specs = { max_cover_w = 600, max_cover_h = 900 } }
         end
-        m:extractInBackground(files)
+        local ok, err = pcall(m.extractInBackground, m, files)
+        if not ok then require("logger").warn("CyberUI: reading books in the background:", err) end
         UIManager:scheduleIn(1, poll)
     end)
 end

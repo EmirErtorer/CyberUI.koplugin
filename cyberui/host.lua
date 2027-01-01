@@ -8,6 +8,7 @@ local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
+local time = require("ui/time")
 local Paint = require("cyberui/gfx/paint")
 local Perf = require("cyberui/perf")
 local Theme = require("cyberui/theme")
@@ -21,6 +22,8 @@ local Host = InputContainer:extend({
     overlay = nil,     -- dialog element shown over it
     notice = nil,      -- notice element near the bottom (never call it "toast": KOReader takes a window
                        -- with that field for a passing notice, and puts books and the sleep screen under it)
+    fresh = false,     -- what is shown was replaced and is not painted yet (see Host.painted)
+    opening = false,   -- a book is about to open: touches still waiting are not meant for this screen
     invisible = false, -- a book is open over it (see App.bookOpened)
 })
 
@@ -132,6 +135,15 @@ end
 function Host:paintTo(bb, x, y)
     if self.invisible then return end
     Perf.measure("paint", self.paintAll, self, bb, x, y)
+    Host.painted(self)
+end
+
+-- A window was painted. When that was the first time it shows something new, the
+-- touches made before now were aimed at what was there before (see Host.stale).
+function Host.painted(window)
+    if not window.fresh then return end
+    window.fresh = false
+    window.ignore_before = time.now()
 end
 
 -- The painting itself. A size change (rotation) re-lays everything out first.
@@ -197,10 +209,11 @@ end
 function Host:press(el, handler)
     if not el[handler] then return end
     local d = box(el)
-    Screen.bb:invertRect(d.x, d.y, d.w, d.h)
+    Paint.invert(Screen.bb, d.x, d.y, d.w, d.h)
     UIManager:setDirty(nil, "fast", d)
     UIManager:forceRePaint()
     self.repainted = false
+    local top = UIManager:getTopmostVisibleWidget()
     self.pressed = d   -- (a page turn paints the pressed button again, see Host.carry)
     -- a failing action must never take KOReader down: log it and say so
     local ok, err = xpcall(el[handler], debug.traceback, el)
@@ -213,6 +226,9 @@ function Host:press(el, handler)
         -- on a dark screen a small flash over the button clears its trace
         UIManager:setDirty(self, Theme.isDark() and "flashui" or "ui", d)
     end
+    -- a window the action opened is painted before the next touch of a quick row of taps
+    -- reaches it: KOReader's own have no places to tap until then, and end in an error
+    if UIManager:getTopmostVisibleWidget() ~= top then UIManager:forceRePaint() end
 end
 
 -- Mark that the screen was redrawn by the action (so press needs no restore).
@@ -244,8 +260,9 @@ local KEYS = { onKeyPress = true, onKeyRepeat = true, onKeyRelease = true }
 -- handle (night mode, rotation, frontlight...) reach the file browser's
 -- modules through `active_widgets`, which KOReader feeds only on that path.
 function Host:handleEvent(event)
-    -- while invisible, a touch would press a button no one can see
-    if self.invisible and event.handler == "onGesture" then return true end
+    -- while invisible, a touch would press a button no one can see; while a book
+    -- is opening, the second tap of a fast pair would open it twice
+    if (self.invisible or self.opening) and event.handler == "onGesture" then return true end
     if InputContainer.handleEvent(self, event) then return true end
     return KEYS[event.handler] == true
 end
@@ -276,14 +293,18 @@ function Host:onGesture(ev)
     return true
 end
 
--- Was this gesture made before `ignore_before` (a time set when KOReader
--- finished closing a book)? Touches made while it was busy are queued and
--- arrive afterwards still carrying their own time; they would press whatever
--- is under the finger now.
+-- The longest a touch waits for a busy KOReader, in seconds: one that seems older comes from
+-- a device whose touch screen keeps another clock, and is a touch made now.
+local LONGEST_WAIT = 30
+
+-- Was this gesture made before `ignore_before` (a time set when something else came
+-- up under the finger: a new screen, a dialog, home after a book closed)? Touches
+-- made while KOReader was busy are queued and arrive afterwards still carrying
+-- their own time; they would press whatever is there now.
 function Host:stale(ges)
     local before = self.ignore_before
     if not before or not ges.time then return false end
-    local ok, older = pcall(function() return ges.time < before end)
+    local ok, older = pcall(function() return ges.time < before and ges.time > before - time.s(LONGEST_WAIT) end)
     return ok and older
 end
 

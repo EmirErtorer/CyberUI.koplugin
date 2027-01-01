@@ -1591,9 +1591,17 @@ do
     local f = io.open(copy, "rb")
     local stamp = f:read("*l")
     f:close()
-    f = io.open(copy, "wb")
-    f:write(stamp, "\n", string.dump(loadstring("return { v = 2, where = debug.getinfo(1, 'S').source }", "@" .. src)))
-    f:close()
+    local z = require("ffi").loadlib("z", 1)
+    local other = string.dump(loadstring("return { v = 2, where = debug.getinfo(1, 'S').source }", "@" .. src))
+    local function put(bytes)
+        local out = io.open(copy, "wb")
+        out:write(stamp, "\n", tostring(tonumber(z.crc32(0, other, #other))), "\n", bytes)
+        out:close()
+    end
+    put(other:sub(1, -9) .. ("\0"):rep(8))
+    package.loaded["cyberui/bctest"] = nil
+    Kit.ok(require("cyberui/bctest").v == 1, "a copy damaged by a power cut is not run")
+    put(other)
     package.loaded["cyberui/bctest"] = nil
     m = require("cyberui/bctest")
     Kit.ok(m.v == 2, "the copy is what loads while the source is unchanged")
@@ -1807,6 +1815,91 @@ do
     p:paint(pb, 0, 0)
     pb:free()
     Kit.ok(rawget(p, "v") == nil, "painting a bar leaves nothing on it but its place")
+end
+
+-- KOReader takes a window with a field named "toast" for a passing notice: it sends the
+-- touches on to what is hidden under it and opens books below it, so the window must never have one
+do
+    local Host = require("cyberui/host")
+    local host = Host:new({})
+    host.notice = require("cyberui/ui/dialog").toast("a notice")
+    host:relayout()
+    local bb = Kit.canvas()
+    host:paintTo(bb, 0, 0)
+    bb:free()
+    Kit.ok(host.toast == nil, "a notice does not make the window a KOReader toast")
+    -- touches made before something new was painted are dropped, ones from another clock are not
+    local time = require("ui/time")
+    host.fresh = true
+    bb = Kit.canvas(); host:paintTo(bb, 0, 0); bb:free()
+    Kit.ok(host:stale({ time = time.now() - time.s(1) }), "a touch made before the new screen was painted is dropped")
+    Kit.ok(not host:stale({ time = time.now() + 1 }), "a touch made after it is taken")
+    Kit.ok(not host:stale({ time = time.now() - time.s(5000) }), "a touch screen with a clock of its own still works")
+end
+
+-- a cover cache that cannot be read is left alone for a while
+do
+    local Books = require("cyberui/data/books")
+    local real, asked = package.loaded["bookinfomanager"], 0
+    package.loaded["bookinfomanager"] = { getBookInfo = function() asked = asked + 1; error("file is not a database") end }
+    for i = 1, 20 do Books.cached("/nowhere/" .. i .. ".epub") end
+    Kit.ok(asked == 3, "a damaged cover cache is asked three times, not " .. asked)
+    package.loaded["bookinfomanager"] = real
+end
+
+-- the full width of a grey screen in software night mode can be turned round
+do
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Paint = require("cyberui/gfx/paint")
+    for _i, kind in ipairs({ "TYPE_BB8", "TYPE_BBRGB32" }) do
+        local bb = Blitbuffer.new(60, 20, Blitbuffer[kind])
+        bb:fill(Blitbuffer.COLOR_WHITE)
+        bb:invert()
+        Kit.ok(pcall(Paint.invert, bb, 0, 5, 60, 10), "a full row is turned round at night, " .. kind)
+        bb:invert()
+        local right = true
+        for x = 0, 59 do
+            if bb:getPixel(x, 5):getColor8().a ~= 0 or bb:getPixel(x, 4):getColor8().a ~= 0xFF then right = false end
+        end
+        Kit.ok(right, "every pixel of it and no other, " .. kind)
+        bb:free()
+    end
+end
+
+-- a book that cannot be read is asked for a few times, not for ever
+do
+    package.loaded["cyberui/data/books"] = nil   -- (a new session)
+    local Books = require("cyberui/data/books")
+    local UIManager = require("ui/uimanager")
+    local real, schedule, tick = package.loaded["bookinfomanager"], UIManager.scheduleIn, UIManager.nextTick
+    local later, asked = {}, 0
+    package.loaded["bookinfomanager"] = { getBookInfo = function() end, isExtractingInBackground = function() return false end,
+        extractInBackground = function() asked = asked + 1; error("no memory") end }
+    UIManager.scheduleIn = function(_, _s, fn) later[#later + 1] = fn end
+    UIManager.nextTick = function(_, fn) later[#later + 1] = fn end
+    for _ = 1, 20 do
+        Books.info("/nowhere/unread.epub")
+        while #later > 0 do table.remove(later, 1)() end
+    end
+    UIManager.scheduleIn, UIManager.nextTick = schedule, tick
+    package.loaded["bookinfomanager"] = real
+    package.loaded["cyberui/data/books"] = nil
+    Kit.ok(asked == 3, "a book that cannot be read is asked for three times, not " .. asked)
+end
+
+-- what is known of "today" ends with the day
+do
+    local Statsdb = require("cyberui/data/statsdb")
+    local date, day, made = os.date, "20270101", 0
+    os.date = function(f, ...) return f == "%Y%m%d" and day or date(f, ...) end   -- luacheck: ignore
+    local function ask() return Statsdb.cached("test", function() made = made + 1; return made end) end
+    ask()
+    local same = ask()
+    day = "20270102"
+    local after = ask()
+    os.date = date   -- luacheck: ignore
+    Statsdb.invalidate()
+    Kit.ok(same == 1 and after == 2, "numbers are kept for the day and made again after midnight")
 end
 
 Kit.finish("features")

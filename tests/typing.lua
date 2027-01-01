@@ -113,8 +113,7 @@ do
     UIManager:forceRePaint()
     local painted = false
     page.paintTo = function() painted = true end
-    key(d, HIDE)
-    painted = false   -- (the test's own painting)
+    key(d, HIDE)   -- (the press paints it at once, before the next touch)
     UIManager:forceRePaint()
     ok(painted, "the page behind is painted where the keyboard was")
     ok(not d:isKeyboardVisible() and index(d), "HIDE puts the keyboard away and leaves the editor")

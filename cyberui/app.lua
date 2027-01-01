@@ -39,6 +39,7 @@ local prewarmed = false    -- the reader's code is loaded
 local update_started = false  -- the daily update check was set off this session
 local clock_timer
 local toast_timer
+local built_day       -- the day the screen was built on
 
 -- Is the window on the screen stack?
 function App.isOpen()
@@ -79,6 +80,7 @@ local function build()
         host:setRoot(s:build({ w = Screen:getWidth(), h = Screen:getHeight() }))
     end)
     host.built_state = Same.state()
+    built_day = os.date("%j")
 end
 
 -- Refresh kind for a new screen: a full flash every few screens clears
@@ -93,10 +95,12 @@ local function viewRefresh()
     return "ui"
 end
 
--- Rebuild and repaint the whole current screen.
+-- Show the current screen: build it and repaint everything. Touches still
+-- waiting from the screen before it are dropped.
 function App.render(refresh)
     if not host then return end
     build()
+    host.fresh = true
     host:markRepainted()
     dirty(refresh or viewRefresh())
 end
@@ -140,14 +144,17 @@ function App.repaint(el, mode)
     dirty(mode or (Theme.isDark() and "ui" or "fast"), Host.box(el))
 end
 
--- Show the clock change once a minute while CyberUI is on top.
+-- Show the clock change once a minute while CyberUI is on top, and the whole
+-- screen again on a new day (the date and what is read today changed).
 local function scheduleClock()
     if clock_timer then UIManager:unschedule(clock_timer) end
     clock_timer = function()
         clock_timer = nil
         if not host then return end
         local s = App.current()
-        if onTop() and s and s.clock and StatusBar.tick(s.clock) then
+        if onTop() and s and built_day ~= os.date("%j") then
+            App.update()
+        elseif onTop() and s and s.clock and StatusBar.tick(s.clock) then
             App.repaint(s.clock)
         end
         scheduleClock()
@@ -432,6 +439,7 @@ end
 function App.dialog(builder)
     if not host then return end
     local before = host:overlayBox()
+    host.fresh = host.fresh or before == nil   -- (not for one drawn again: the keys of a keyboard are typed fast)
     host.overlay = builder(App.closeDialog, Screen:getWidth())
     host:relayout()
     host:markRepainted()
@@ -450,6 +458,7 @@ function App.closeDialog()
     if not (host and host.overlay) then return end
     local box = host:overlayBox()
     host.overlay = nil
+    host.fresh = true
     host:markRepainted()
     dirty("ui", box)
 end
@@ -535,8 +544,24 @@ function App.input(title, value, on_done, ok_label, opts)
     show()
 end
 
+-- KOReader opens a book a moment after it is asked to: until then the window
+-- takes no touches, so a fast double tap opens the book once.
+local function holdTouches()
+    if not host then return end
+    local h = host
+    h.opening = true
+    -- (KOReader's own step was scheduled before these two, and blocks until the book is up)
+    UIManager:nextTick(function()
+        UIManager:nextTick(function()
+            h.opening = false
+            h.fresh = true
+        end)
+    end)
+end
+
 -- Open a book in the reader; CyberUI stays underneath to come back to.
 function App.openBook(path, after_open)
+    if host and host.opening then return end
     require("cyberui/data/gigs").accept(path)
     if clock_timer then UIManager:unschedule(clock_timer); clock_timer = nil end
     local ReaderUI = require("apps/reader/readerui")
@@ -562,6 +587,7 @@ function App.openBook(path, after_open)
     else
         ReaderUI:showReader(path, nil, nil, nil, after_open)
     end
+    holdTouches()
 end
 
 -- Paint a card over the current screen at once, then forget it without

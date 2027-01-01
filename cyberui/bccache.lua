@@ -6,7 +6,8 @@
 -- later starts load that copy. Each copy
 -- starts with a line naming the source it was made from (size, age) and the
 -- Lua that made it, and is used only while all three still match; anything
--- else is read from source again.
+-- else is read from source again. A checksum goes with it: a file cut short or
+-- damaged by a sudden power off must never be run as compiled code.
 --
 -- The modules a start loads are also kept together in one pack file, made a
 -- few seconds after the first screen, so the next start reads one file
@@ -24,11 +25,23 @@ local root      -- the plugin folder (the sources)
 local dir       -- the folder of the compiled copies
 
 local PACK = "start.pack"
-local PACK_HEAD = "CYBERUI-PACK 1"
+local PACK_HEAD = "CYBERUI-PACK 2"
 local SAVE_AFTER_S = 2   -- how long a copy made after the start waits to be written
-local pack      -- name -> { stamp, bytes }: the pack read at install, until packed again
+local pack      -- name -> { stamp, crc, bytes }: the pack read at install, until packed again
 local started   -- the modules loaded so far this start, in order: { name, stamp }, until packed
 local unsaved = {}   -- modules read from source whose copies are still to be written: { copy, stamp, chunk }
+
+local sum   -- bytes -> their checksum as text (set by install)
+
+-- The checksum function: zlib's crc32, or nil where KOReader has none.
+local function checksum()
+    local ffi = require("ffi")
+    local ok, z = pcall(function() return ffi.loadlib("z", 1) end)
+    if not ok then return nil end
+    pcall(ffi.cdef, "unsigned long crc32(unsigned long, const unsigned char *, unsigned int);")
+    local fn = function(bytes) return tostring(tonumber(z.crc32(0, bytes, #bytes))) end
+    return pcall(fn, "x") and fn or nil
+end
 
 -- The line a copy must start with: the source's size and age, and the Lua.
 local function stampOf(attr)
@@ -45,9 +58,11 @@ local function copyBytes(copy, stamp)
     local f = io.open(copy, "rb")
     if not f then return nil end
     local line = f:read("*l")
-    local bytes = line == stamp and f:read("*a") or nil
+    local crc = line == stamp and f:read("*l")
+    local bytes = crc and f:read("*a")
     f:close()
-    return bytes
+    if not bytes or sum(bytes) ~= crc then return nil end
+    return bytes, crc
 end
 
 -- The module's chunk from its copy, when the copy matches `stamp`.
@@ -56,7 +71,7 @@ local function fromCopy(copy, stamp)
     return bytes and loadstring(bytes) or nil
 end
 
--- Read the pack file: name -> { stamp, bytes }, or nil when there is none or
+-- Read the pack file: name -> { stamp, crc, bytes }, or nil when there is none or
 -- it is not one. (Module by module, so each is let go on its own.)
 local function readPack()
     local f = io.open(dir .. "/" .. PACK, "rb")
@@ -64,11 +79,11 @@ local function readPack()
     local at = f:read("*l") == PACK_HEAD and {} or nil
     local line = at and f:read("*l")
     while line do
-        local name, stamp, len = line:match("^([^\t]+)\t([^\t]+)\t(%d+)$")
+        local name, stamp, crc, len = line:match("^([^\t]+)\t([^\t]+)\t(%d+)\t(%d+)$")
         len = tonumber(len)
         local bytes = len and f:read(len)
         if not bytes or #bytes ~= len then at = nil; break end
-        at[name] = { stamp = stamp, bytes = bytes }
+        at[name] = { stamp = stamp, crc = crc, bytes = bytes }
         line = f:read("*l")
     end
     f:close()
@@ -82,7 +97,7 @@ local function fromPack(name, stamp)
     if not e or e.stamp ~= stamp or not e.bytes then return nil end
     local bytes = e.bytes
     e.bytes = nil
-    return loadstring(bytes)
+    return sum(bytes) == e.crc and loadstring(bytes) or nil
 end
 
 -- Save the compiled form of `chunk` under `stamp`.
@@ -91,7 +106,7 @@ local function save(copy, stamp, chunk)
     if not ok then return end
     local f = io.open(copy, "wb")
     if not f then return end
-    f:write(stamp, "\n", bytes)
+    f:write(stamp, "\n", sum(bytes), "\n", bytes)
     f:close()
 end
 
@@ -144,8 +159,8 @@ function BcCache.packStart()
     if same and n == #list then return end
     local parts = { PACK_HEAD .. "\n" }
     for _i, m in ipairs(list) do
-        local bytes = copyBytes(copyOf(m[1]), m[2])
-        if bytes then parts[#parts + 1] = m[1] .. "\t" .. m[2] .. "\t" .. #bytes .. "\n" .. bytes end
+        local bytes, crc = copyBytes(copyOf(m[1]), m[2])
+        if bytes then parts[#parts + 1] = m[1] .. "\t" .. m[2] .. "\t" .. crc .. "\t" .. #bytes .. "\n" .. bytes end
     end
     local tmp = dir .. "/" .. PACK .. ".new"
     local f = io.open(tmp, "wb")
@@ -159,6 +174,8 @@ end
 -- keeping the copies in `cache_dir`. Does nothing when the folder cannot be made.
 function BcCache.install(plugin_root, cache_dir)
     if root then return end
+    sum = checksum()
+    if not sum then return end
     if lfs.attributes(cache_dir, "mode") ~= "directory" and not lfs.mkdir(cache_dir) then return end
     root, dir = plugin_root, cache_dir
     pack, started = readPack(), {}

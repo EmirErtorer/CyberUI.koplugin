@@ -67,6 +67,7 @@ end
 function Popup:paintTo(bb, x, y)
     Theme.sync()
     self.element:paint(bb, x + self.ox, y + self.oy)
+    Host.painted(self)
 end
 
 -- The pressed element gets the same feedback as in the CyberUI window.
@@ -84,8 +85,9 @@ local function passes(self)
 end
 
 -- A tap or hold inside runs the element's handler; outside, a tap goes to the
--- popup below, else closes.
+-- popup below, else closes. One made before the popup was up was not meant for it.
 local function touch(self, ges, handler)
+    if Host.stale(self, ges) then return true end
     local el = self.element:hit(ges.pos.x, ges.pos.y, handler)
     if el then
         el.touch = ges.pos
@@ -106,7 +108,7 @@ function Popup:target(pos, handler)
     if el then el.touch = pos end
     return el
 end
-function Popup:stale() return false end
+Popup.stale = Host.stale
 function Popup:onPan(arg, ges)
     if not self.element:contains(ges.pos.x, ges.pos.y) and below(self, function(u) return u:onPan(arg, ges) end) then return true end
     if not self.element:contains(ges.pos.x, ges.pos.y) and passes(self) then return false end
@@ -146,6 +148,7 @@ end
 
 -- Show it, refreshing only its box.
 function Popup:open()
+    self.fresh = true
     UIManager:show(self, mode(), self:box())
 end
 

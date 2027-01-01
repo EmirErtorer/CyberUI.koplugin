@@ -116,16 +116,20 @@ end
 function CyberUI:init()
     registerStartWith()
     if not self.ui.document then
-        local LazyFM = require("cyberui/lazyfm")
-        LazyFM.install()
-        LazyFM.arm(homeWillCover())
+        local ok, err = pcall(function()
+            local LazyFM = require("cyberui/lazyfm")
+            LazyFM.install()
+            LazyFM.arm(homeWillCover())
+        end)
+        if not ok then require("logger").warn("CyberUI file browser:", err) end
     end
     require("cyberui/data/sysinfo").started = started
     -- (the sleep screen's hook loads KOReader's sleep screen code: not while starting)
     require("ui/uimanager"):scheduleIn(2, function() require("cyberui/sleep").install() end)
     self.ui.menu:registerToMainMenu(self)
     self:onDispatcherRegisterActions()
-    require("cyberui/skin/all").install(self.ui.document ~= nil)
+    local ok, err = pcall(function() require("cyberui/skin/all").install(self.ui.document ~= nil) end)
+    if not ok then require("logger").warn("CyberUI skins:", err) end
     if self.ui.document then
         self:styleReaderMenu()
     end
@@ -174,7 +178,13 @@ function CyberUI:onShow()
         if from_book then
             if App.isOpen() or App.isHome() or CyberUI.isHome() then App.raise() end
         elseif first and CyberUI.isHome() then
-            App.open()
+            -- (a home that cannot be shown must not keep KOReader from starting)
+            local ok, err = pcall(App.open)
+            if not ok then
+                require("logger").warn("CyberUI could not open:", err)
+                pcall(App.close)
+                require("ui/uimanager"):show(require("ui/widget/infomessage"):new({ text = _("Something went wrong; see crash.log") }))
+            end
         end
     end
     if first then

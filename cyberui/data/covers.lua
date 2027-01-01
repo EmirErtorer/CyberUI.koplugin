@@ -16,12 +16,6 @@ local cache = {}   -- key -> { bb, used }
 local count = 0
 local tick = 0
 
--- CoverBrowser's book info cache, or nil.
-local function bim()
-    local ok, m = pcall(require, "bookinfomanager")
-    return ok and m or nil
-end
-
 -- Free one cover.
 local function drop(key)
     CoverStore.drop(key)
@@ -100,8 +94,7 @@ function Covers.get(path, w, h, art, ready)
     if info and info.no_cover then return nil end
     bb = ready and CoverStore.load(path, key)
     if bb then return keep(key, bb) end
-    local m = bim()
-    local bi = m and m:getBookInfo(path, true)
+    local bi = Books.cached(path, true)
     bb = bi and bi.cover_bb and finish(bi.cover_bb, w, h, art) or nil
     if ready and bb then CoverStore.keep(path, key, bb) end
     return keep(key, bb)
