@@ -15,6 +15,15 @@ local function fill(bb, x, y, w, h, c)
 end
 Paint.fill = fill
 
+-- Fill what shows of a box around another one lying inside it (ix, iy, iw, ih),
+-- which is about to be drawn over whole.
+function Paint.around(bb, x, y, w, h, ix, iy, iw, ih, c)
+    fill(bb, x, y, w, iy - y, c)
+    fill(bb, x, iy + ih, w, y + h - iy - ih, c)
+    fill(bb, x, iy, ix - x, ih, c)
+    fill(bb, ix + iw, iy, x + w - ix - iw, ih, c)
+end
+
 -- Outline a rectangle with lines `t` pixels thick.
 function Paint.frame(bb, x, y, w, h, t, c)
     fill(bb, x, y, w, t, c)

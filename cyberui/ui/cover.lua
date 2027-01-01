@@ -58,11 +58,11 @@ end
 local patterns, npatterns = {}, 0   -- the patterns drawn once, by name, size, colours and screen type
 local MAX_PATTERNS = 24
 
--- Paint the pattern `name` over a box already filled with the background:
--- the cards of a grid share their size, so each pattern is drawn once and
--- copied in after that.
+-- Fill a box with the pattern `name` on the background colour: the cards of a
+-- grid share their size, so each pattern is drawn once and copied in after that.
 local function pattern(bb, x, y, w, h, name, th)
-    if name == "plain" or w <= 0 or h <= 0 then return end
+    if w <= 0 or h <= 0 then return end
+    if name == "plain" then return Paint.fill(bb, x, y, w, h, th.c.bg) end
     local inverse = bb.getInverse and bb:getInverse() or 0
     local key = table.concat({ name, w, h, tostring(th.c.bg), tostring(th.c.line), tostring(th.c.soft), bb:getType(), inverse }, "|")
     local p = patterns[key]
@@ -128,13 +128,14 @@ function Cover:draw(bb, x, y)
     local w, h = self.w, self.h
     local off = math.max(Theme.px(4), math.floor(w / 24))
     local stroke = th.size.stroke
-    Paint.fill(bb, x, y, w, h, th.c.bg)
+    local fw, fh = w - 2 * off, h - 2 * off   -- the front cover, which hides most of the sheets
+    Paint.around(bb, x, y, w, h, x, y + 2 * off, fw, fh, th.c.bg)
     -- the sheets behind, offset up and to the right
-    Paint.frame(bb, x + 2 * off, y, w - 2 * off, h - 2 * off, stroke, th.c.muted)
-    Paint.fill(bb, x + off, y + off, w - 2 * off, h - 2 * off, th.c.bg)
-    Paint.frame(bb, x + off, y + off, w - 2 * off, h - 2 * off, stroke, th.c.ink)
+    Paint.frame(bb, x + 2 * off, y, fw, fh, stroke, th.c.muted)
+    Paint.around(bb, x + off, y + off, fw, fh, x + off, y + 2 * off, fw - off, fh - off, th.c.bg)
+    Paint.frame(bb, x + off, y + off, fw, fh, stroke, th.c.ink)
     -- the front cover
-    self.w, self.h = w - 2 * off, h - 2 * off
+    self.w, self.h = fw, fh
     self:drawFace(bb, x, y + 2 * off)
     self:drawFolderStrip(bb, x, y + 2 * off, th)
     self.w, self.h = w, h
@@ -158,7 +159,6 @@ function Cover:drawFace(bb, x, y)
     local th = Theme.get()
     local w, h = self.w, self.h
     local stroke = th.size.stroke
-    Paint.fill(bb, x, y, w, h, th.c.bg)
     local drawn = false
     local style = Cover.style()
     if (self.path or self.image) and style ~= "card" then
@@ -169,13 +169,16 @@ function Cover:drawFace(bb, x, y)
         if img then
             local iw, ih = img:getWidth(), img:getHeight()
             local ix, iy = x + math.floor((w - iw) / 2), y + math.floor((h - ih) / 2)
+            Paint.around(bb, x, y, w, h, ix, iy, iw, ih, th.c.bg)
             -- night mode inverts the whole screen, so a picture goes in inverted to come out as it is
             if style ~= "ascii" and Theme.nightMode() then invertBlit(bb, img, ix, iy, iw, ih)
             else bb:blitFrom(img, ix, iy, 0, 0, iw, ih) end
             drawn = true
         end
     end
-    if not drawn and (self.path or self.title) then self:drawCard(bb, x, y, th) end
+    if not drawn then
+        if self.path or self.title then self:drawCard(bb, x, y, th) else Paint.fill(bb, x, y, w, h, th.c.bg) end
+    end
     if self.folder and not self.path then self:drawFolderTab(bb, x, y, th) end
     if self.badge then self:drawBadge(bb, x, y, th) end
     local cut = self:cut(th)
