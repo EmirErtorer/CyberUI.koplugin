@@ -1584,6 +1584,8 @@ do
     BcCache.install(tmp .. "/root", tmp .. "/cache")
     local m = require("cyberui/bctest")
     Kit.ok(m.v == 1, "a module loads through the cache")
+    Kit.ok(lfs.attributes(tmp .. "/cache/cyberui~bctest.bc", "mode") == nil, "nothing is written while it loads")
+    BcCache.saveCopies()
     local copy = tmp .. "/cache/cyberui~bctest.bc"
     Kit.ok(lfs.attributes(copy, "mode") == "file", "its compiled copy is kept")
     local f = io.open(copy, "rb")

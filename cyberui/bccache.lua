@@ -2,7 +2,8 @@
 -- source at each start, and parsing the modules CyberUI's home needs is a good
 -- part of its start on an e-reader. The first time a module is loaded after an
 -- install or an update it is read from source as usual and its compiled form
--- saved in KOReader's cache folder; later starts load that copy. Each copy
+-- saved in KOReader's cache folder (a moment later, when the screen is drawn);
+-- later starts load that copy. Each copy
 -- starts with a line naming the source it was made from (size, age) and the
 -- Lua that made it, and is used only while all three still match; anything
 -- else is read from source again.
@@ -10,7 +11,8 @@
 -- The modules a start loads are also kept together in one pack file, made a
 -- few seconds after the first screen, so the next start reads one file
 -- instead of one per module (each module in it is still checked against its
--- source the same way). The pack is let go once the start is over.
+-- source the same way). Each module in the pack is let go once it is loaded,
+-- and the rest once the start is over.
 
 local lfs = require("libs/libkoreader-lfs")
 
@@ -23,8 +25,10 @@ local dir       -- the folder of the compiled copies
 
 local PACK = "start.pack"
 local PACK_HEAD = "CYBERUI-PACK 1"
-local pack      -- { data, at = name -> { stamp, from, to } }: the pack read at install, until packed again
+local SAVE_AFTER_S = 2   -- how long a copy made after the start waits to be written
+local pack      -- name -> { stamp, bytes }: the pack read at install, until packed again
 local started   -- the modules loaded so far this start, in order: { name, stamp }, until packed
+local unsaved = {}   -- modules read from source whose copies are still to be written: { copy, stamp, chunk }
 
 -- The line a copy must start with: the source's size and age, and the Lua.
 local function stampOf(attr)
@@ -52,31 +56,33 @@ local function fromCopy(copy, stamp)
     return bytes and loadstring(bytes) or nil
 end
 
--- Read the pack file: { data, at }, or nil when there is none or it is not one.
+-- Read the pack file: name -> { stamp, bytes }, or nil when there is none or
+-- it is not one. (Module by module, so each is let go on its own.)
 local function readPack()
     local f = io.open(dir .. "/" .. PACK, "rb")
     if not f then return nil end
-    local data = f:read("*a")
-    f:close()
-    if not data or data:sub(1, #PACK_HEAD + 1) ~= PACK_HEAD .. "\n" then return nil end
-    local at, pos = {}, #PACK_HEAD + 2
-    while pos <= #data do
-        local nl = data:find("\n", pos, true)
-        if not nl then return nil end
-        local name, stamp, len = data:sub(pos, nl - 1):match("^([^\t]+)\t([^\t]+)\t(%d+)$")
+    local at = f:read("*l") == PACK_HEAD and {} or nil
+    local line = at and f:read("*l")
+    while line do
+        local name, stamp, len = line:match("^([^\t]+)\t([^\t]+)\t(%d+)$")
         len = tonumber(len)
-        if not len or nl + len > #data then return nil end
-        at[name] = { stamp = stamp, from = nl + 1, to = nl + len }
-        pos = nl + len + 1
+        local bytes = len and f:read(len)
+        if not bytes or #bytes ~= len then at = nil; break end
+        at[name] = { stamp = stamp, bytes = bytes }
+        line = f:read("*l")
     end
-    return { data = data, at = at }
+    f:close()
+    return at
 end
 
--- The module's chunk from the pack, when its entry matches `stamp`.
+-- The module's chunk from the pack, when its entry matches `stamp`. Its bytes
+-- are let go: nothing loads a module twice.
 local function fromPack(name, stamp)
-    local e = pack and pack.at[name]
-    if not e or e.stamp ~= stamp then return nil end
-    return loadstring(pack.data:sub(e.from, e.to))
+    local e = pack and pack[name]
+    if not e or e.stamp ~= stamp or not e.bytes then return nil end
+    local bytes = e.bytes
+    e.bytes = nil
+    return loadstring(bytes)
 end
 
 -- Save the compiled form of `chunk` under `stamp`.
@@ -87,6 +93,20 @@ local function save(copy, stamp, chunk)
     if not f then return end
     f:write(stamp, "\n", bytes)
     f:close()
+end
+
+-- Write the copies of the modules read from source so far.
+function BcCache.saveCopies()
+    local list = unsaved
+    unsaved = {}
+    for _i, u in ipairs(list) do save(u[1], u[2], u[3]) end
+end
+
+-- Keep `chunk` to be saved: with the pack when the start is still going on,
+-- or else once what is going on now is done.
+local function saveLater(copy, stamp, chunk)
+    unsaved[#unsaved + 1] = { copy, stamp, chunk }
+    if not started and #unsaved == 1 then require("ui/uimanager"):scheduleIn(SAVE_AFTER_S, BcCache.saveCopies) end
 end
 
 -- Load module `name` from its copy, or from source (then saving a copy).
@@ -106,39 +126,27 @@ local function loadModule(name)
     local err
     chunk, err = loadfile(src)
     if not chunk then error(err, 0) end
-    save(copy, stamp, chunk)
+    saveLater(copy, stamp, chunk)
     return chunk
 end
 
--- The start is over: keep the modules it loaded in the pack for the next
--- one (the pack is written again only when they changed), and let go of the
--- pack read at this start.
+-- The start is over: write the copies waiting, keep the modules the start
+-- loaded in the pack for the next one (written again only when they changed),
+-- and let go of the pack read at this start.
 function BcCache.packStart()
+    BcCache.saveCopies()
     if not started then return end
-    local list = started
-    started = nil
-    local old = pack
-    pack = nil
-    local same = old ~= nil
+    local list, old = started, pack or {}
+    started, pack = nil, nil
+    local same, n = true, 0
+    for _name in pairs(old) do n = n + 1 end
+    for _i, m in ipairs(list) do same = same and old[m[1]] ~= nil and old[m[1]].stamp == m[2] end
+    if same and n == #list then return end
     local parts = { PACK_HEAD .. "\n" }
     for _i, m in ipairs(list) do
-        local name, stamp = m[1], m[2]
-        local e = old and old.at[name]
-        local bytes
-        if e and e.stamp == stamp then
-            bytes = old.data:sub(e.from, e.to)
-        else
-            same = false
-            bytes = copyBytes(copyOf(name), stamp)
-        end
-        if bytes then parts[#parts + 1] = name .. "\t" .. stamp .. "\t" .. #bytes .. "\n" .. bytes end
+        local bytes = copyBytes(copyOf(m[1]), m[2])
+        if bytes then parts[#parts + 1] = m[1] .. "\t" .. m[2] .. "\t" .. #bytes .. "\n" .. bytes end
     end
-    if same then
-        local n = 0
-        for _k in pairs(old.at) do n = n + 1 end
-        same = n == #list
-    end
-    if same then return end
     local tmp = dir .. "/" .. PACK .. ".new"
     local f = io.open(tmp, "wb")
     if not f then return end

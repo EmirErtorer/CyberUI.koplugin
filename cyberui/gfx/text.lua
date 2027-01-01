@@ -18,7 +18,8 @@ local Text = {}
 Text.revision = 0   -- counts resets (fonts or sizes changed)
 
 local ELLIPSIS = "…"
-local widths = setmetatable({}, { __mode = "k" })   -- face -> { str -> width }
+local widths = setmetatable({}, { __mode = "k" })   -- face spec -> { n, map = str -> width }
+local WIDTHS_PER_SPEC = 1024
 
 local byte = string.byte
 
@@ -159,10 +160,12 @@ end
 
 -- Width in pixels of an already shown string.
 local function measure(spec, s)
-    local cache = widths[spec]
-    if not cache then cache = {}; widths[spec] = cache end
+    local memo = widths[spec]
+    if not memo or memo.n >= WIDTHS_PER_SPEC then memo = { n = 0, map = {} }; widths[spec] = memo end
+    local cache = memo.map
     local w = cache[s]
     if w then return w end
+    memo.n = memo.n + 1
     local face, track = spec.face, spec.tracking
     if isRTL(s) then
         w = shapedLine(face, s):getWidth()
@@ -190,8 +193,8 @@ function Text.width(kind, s)
 end
 
 -- `s` shortened with an ellipsis to fit `max_w` (already shown form).
-local fits = setmetatable({}, { __mode = "k" })   -- face spec -> { "max_w|str" -> fitted string }
-local FITS_PER_SPEC = 2048
+local fits = setmetatable({}, { __mode = "k" })   -- face spec -> { n, max_w -> { str -> fitted string } }
+local FITS_PER_SPEC = 512
 
 local function fitNow(spec, s, max_w)
     local cps = cpsOf(s)
@@ -243,11 +246,12 @@ local function fit(spec, s, max_w)
     if measure(spec, s) <= max_w then return s end
     local kept = fits[spec]
     if not kept or kept.n >= FITS_PER_SPEC then kept = { n = 0 }; fits[spec] = kept end
-    local key = max_w .. "|" .. s
-    local out = kept[key]
+    local at = kept[max_w]
+    if not at then at = {}; kept[max_w] = at end
+    local out = at[s]
     if not out then
         out = fitNow(spec, s, max_w)
-        kept[key], kept.n = out, kept.n + 1
+        at[s], kept.n = out, kept.n + 1
     end
     return out
 end
@@ -404,6 +408,7 @@ function Text.reset()
     Text.revision = Text.revision + 1
     widths = setmetatable({}, { __mode = "k" })
     showns = setmetatable({}, { __mode = "k" })
+    fits = setmetatable({}, { __mode = "k" })
     wraps = setmetatable({}, { __mode = "k" })
 end
 

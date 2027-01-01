@@ -19,6 +19,7 @@ local info_cache = {}     -- path -> facts
 local waiting = {}        -- path -> true while queued for extraction
 local on_extracted = {}   -- callbacks for when background extraction ends
 local polling = false
+local NONE = {}           -- the genres of a book without any
 
 -- CoverBrowser's book info cache, or nil when that plugin is off.
 local function bim()
@@ -56,12 +57,22 @@ function Books.genres(keywords)
     return out
 end
 
--- The details the book itself holds, from CoverBrowser's cache.
-local function original(bi)
+-- The details the book itself holds, from CoverBrowser's cache (read when
+-- asked for, not kept: only the editor needs them).
+function Books.original(path)
+    local m = bim()
+    local bi = m and m:getBookInfo(path, false)
+    if not (bi and bi.has_meta) then return {} end
     return {
         title = bi.title, authors = bi.authors, series = bi.series, series_index = bi.series_index,
         keywords = bi.keywords, language = bi.language, description = bi.description, pages = bi.pages,
     }
+end
+
+-- The book's description, or nil (the longest of its details by far, so it is
+-- not kept with the others: only the page of one book shows it).
+function Books.description(path)
+    return Books.info(path).custom.description or Books.original(path).description
 end
 
 -- Lay the reader's own changes over a book's details.
@@ -73,13 +84,13 @@ local function withCustom(info, path)
         elseif key == "series_index" then info.series_index = tonumber(value) or value
         else info[key] = value end
     end
-    info.genres = Books.genres(info.keywords)
+    info.genres = info.keywords and Books.genres(info.keywords) or NONE
     info.custom = custom
     return info
 end
 
--- Title, author, series, genres, pages and description of a book. `custom`
--- holds what the reader changed, `original` what the book itself says.
+-- Title, author, series, genres and pages of a book. `custom` holds what the
+-- reader changed (see also Books.original and Books.description).
 function Books.info(path)
     local info = info_cache[path]
     if info then return info end
@@ -95,10 +106,8 @@ function Books.info(path)
             series_index = bi.series_index,
             keywords = bi.keywords,
             pages = bi.pages,
-            description = bi.description,
             language = bi.language,
             no_cover = bi.cover_fetched == "Y" and not bi.has_cover,   -- looked for, and none found
-            original = original(bi),
             known = true,
         }
     else

@@ -107,13 +107,14 @@ function Dossier:build()
         Layout.Column:new({ grow = true, gap = th.space.s, children = facts }),
     } })
 
+    local about = Books.description(path)
     local synopsis = Layout.Column:new({ grow = true, gap = th.space.s, children = {
         Layout.Row:new({ gap = th.space.m, children = {
             Label:new({ text = _("SYNOPSIS"), kind = "micro", color = "muted" }),
             Deco.Divider:new({ grow = true }),
         } }),
-        ScrollText:new({ grow = true, text = info.description and util.htmlToPlainTextIfHtml(info.description) or _("No description in this book's details."),
-            color = info.description and "ink" or "muted", state = self.synopsis_page, on_turn = function() App.update() end }),
+        ScrollText:new({ grow = true, text = about and util.htmlToPlainTextIfHtml(about) or _("No description in this book's details."),
+            color = about and "ink" or "muted", state = self.synopsis_page, on_turn = function() App.update() end }),
     } })
     self.synopsis = synopsis.children[2]
 

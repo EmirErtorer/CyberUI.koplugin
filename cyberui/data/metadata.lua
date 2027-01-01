@@ -76,7 +76,7 @@ end
 
 -- The book's own details, kept in the custom file so they can be restored.
 local function originals(path)
-    local o = Books.info(path).original or {}
+    local o = Books.original(path)
     local out = {}
     for _i, k in ipairs(CustomProps.KEYS) do out[k] = o[k] end
     out.description, out.pages = o.description, o.pages
