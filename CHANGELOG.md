@@ -8,6 +8,14 @@ versions marked *Prerelease* are test builds.
 
 ## [Unreleased]
 
+## [1.7.1] - 2027-01-01
+
+Updating from inside CyberUI no longer closes KOReader.
+
+### Fixed
+
+- **Updating from System could close KOReader** right after the new version was installed. The update itself was fine and nothing was lost: opening KOReader again was enough. Updating to this version from 1.3.0 or later is safe. From an older one, choose to restart right away.
+
 ## [1.7.0] - 2027-01-01
 
 Faster books and library, and no more frozen screens. The first time you open the library after a start takes less than half as long, and fast taps are safe.
